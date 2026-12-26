@@ -32,6 +32,7 @@ main{overflow-y:auto;overscroll-behavior:contain;scroll-padding-top:80px}
 .card-head h3{font-size:18px;font-weight:650;letter-spacing:-.012em}
 .sec{font-size:20px;font-weight:650;letter-spacing:-.014em;margin:6px 0 -6px}
 .card .sec{margin:18px 0 6px}
+.group+.group>h3{margin-top:14px}
 .group>h3{font-size:14px;font-weight:500;color:var(--ink2);padding:0 16px 7px}
 .foot{font-size:13.5px;color:var(--ink2);padding:7px 16px 0;max-width:75ch}.card .foot{padding:4px 0 8px}
 .list{overflow:hidden}
@@ -122,3 +123,7 @@ tr.tap{cursor:pointer}tr.tap:hover td{background:var(--fill)}.more{margin-top:8p
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
 @media (prefers-reduced-transparency:reduce){:root{--glass:var(--card)}}
+.cols-line{font-size:13.5px;color:var(--ink2)}.kind-line{margin:-6px 0 14px}
+details.map>summary{cursor:pointer;list-style:none;color:var(--accent)}details.map>summary::-webkit-details-marker{display:none}details.map>summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .25s var(--spring)}details.map[open]>summary::after{transform:rotate(-135deg)}
+.radio{cursor:pointer}.radio .sym{color:var(--ink);font-variant-numeric:tabular-nums}.radio input{flex:none;appearance:none;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink2);transition:box-shadow .2s}.radio input:checked{box-shadow:inset 0 0 0 7px var(--accent)}
+[data-code]{overflow-wrap:anywhere}

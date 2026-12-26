@@ -43,12 +43,13 @@ Data is processed in the browser and never leaves your computer.
 |---|---|
 | **Stream** | Drawing of the stream, playback over time, the network at a chosen instant |
 | **Measures** | Size, density, degree, clustering and transitivity, for the stream, instants, nodes and links |
-| **Structure** | Maximal cliques, connected components, k-cores |
-| **Paths** | Foremost, shortest and fastest paths; distance, latency, closeness and betweenness |
+| **Structure** | Maximal cliques, connected components, k-cores and k-shells |
+| **Paths** | Foremost, shortest and fastest paths and path trees; distance, latency, closeness and betweenness |
 | **Clusters** | Time-dependent clusters, density within and between clusters |
 | **Transform** | Substream, projection, line stream, quotient stream, Δ-analysis, union, intersection |
 
-- **Weighted, bipartite and directed** streams have their own measures.
+- **Directed or undirected, weighted or unweighted, temporal or static, one-mode or bipartite:** every combination can be opened, and each kind has its own measures.
+- **Projection buttons** turn a bipartite network into a [one-mode network](#from-a-bipartite-to-a-one-mode-network) with 15 choices of weight.
 - **Every transformation returns a new stream**, and all measures work on it too.
 - **Export:** tables as CSV, drawings as SVG, streams as JSON.
 - **The interface** is available in English and Turkish, in light and dark mode, and also works on phones.
@@ -91,15 +92,31 @@ This is the core of the method: whatever you *count* in a static network, you me
 
 One row is one period of one relation. The easiest way is to download the [Excel template](sablonlar/template.xlsx) and replace the sample rows with your own. The tool opens `.xlsx`, `.csv`, `.tsv` and `.json` files directly; cells copied from Excel can also be added with **Paste table**.
 
+### Table types
+
+Each table has a short code. Only one edge table is required; add the others when you need them.
+
+| Code | Table | Columns |
+|---|---|---|
+| **NT** | NodeTable: nodes | `id` |
+| **ET** | EdgeTable: links | `source`, `target` |
+| **TT** | TimeTable: observation span or named periods | `start`, `end` |
+| **WT** | WeightTable: weights kept apart | `source`, `target`, `weight` |
+| **TNT**, **TET** | Temporal node and edge tables | … and `start`, `end` |
+| **WNT**, **WET** | Weighted node and edge tables | … and `weight` |
+| **WTNT**, **WTET** | Weighted temporal node and edge tables | … and `start`, `end`, `weight` |
+
+The code of an edge table starts with `D` for directed and `B` for bipartite networks: `BDWTET` is a bipartite, directed, weighted, temporal edge table. End a file or sheet name with the code (`sales-WTET.csv`) and the type is chosen automatically. All combinations, rules and sample files are in the [table glossary](docs/table-glossary.md).
+
 ### Link table (required)
 
 | Column | Type | Required | Meaning |
 |---|---|---|---|
 | `source`, `kaynak` | Text | Yes | Name of the first node. The top node in a bipartite network |
 | `target`, `hedef` | Text | Yes | Name of the second node. The bottom node in a bipartite network |
-| `start`, `baslangic` | Date or number | Yes* | When the link starts. Empty cell: since the start of observation |
+| `start`, `baslangic` | Date or number | No | When the link starts. Empty cell: since the start of observation. With no time column at all, links are taken to exist for the whole observation |
 | `end`, `bitis` | Date or number | No | When the link ends. Empty cell: still ongoing. If the column is missing, links are instantaneous |
-| `time`, `zaman` | Date or number | No | *Instead of a start: a single time column for instantaneous events |
+| `time`, `zaman` | Date or number | No | Instead of a start: a single time column for instantaneous events |
 | `weight`, `agirlik` | Number | No | Strength, frequency or amount of the link |
 
 The order of columns does not matter. If your names differ, map them by hand on the import screen. In Excel the table looks like this:
@@ -128,6 +145,7 @@ Add it when nodes are not present for the whole observation (they join later or 
 |---|---|---|
 | `id` | Text | Name of the node, spelled exactly as in the link table |
 | `start`, `end` | Date or number | Period in which the node is present. Two rows for two separate periods |
+| `weight` | Number | Weight of the node in that period: size, budget, seniority |
 | `side` | `top` or `bottom` | Bipartite networks only |
 | `group` | Text | Cluster name; loaded into the Clusters view |
 
@@ -255,7 +273,10 @@ The diameter of the stream is its largest finite distance; the largest finite la
 | Strength | $`s(v)=\frac{1}{\lvert T\rvert}\sum_{u}\int_{T_{uv}}\omega(t,uv)\,dt`$ | Weighted counterpart of degree |
 | Degree and strength combined | $`d(v)\left(\frac{s(v)}{d(v)}\right)^{\alpha}`$ | $`\alpha=0`$ is degree only, $`\alpha=1`$ is strength only |
 | Weighted density | $`\frac{\sum_{uv}\int_{T_{uv}}\omega(t,uv)\,dt}{\omega_{\max}\cdot\lvert E\rvert}`$ | How close existing links are to the strongest one. A version over all possible links is given too |
+| Weighted density of the neighbourhood | $`\frac{\sum_{uw}\int_{T_{vu}\cap T_{vw}\cap T_{uw}}\omega(t,uw)\,dt}{\omega_{\max}\sum_{uw}\lvert T_{vu}\cap T_{vw}\rvert}`$ | How strongly the neighbours of $`v`$ are linked to each other |
 | Weighted clustering | $`\frac{\sum_{\text{closed}}\int\omega_{\text{triplet}}}{\sum_{\text{all}}\int\omega_{\text{triplet}}}`$ | Weight share of triplets that close into triangles. A triplet is valued by product, mean, geometric mean, maximum or minimum; the Barrat coefficient is computed too |
+| Node weight | $`\omega(v)=\frac{1}{\lvert T\rvert}\int_{T_v}\omega(t,v)\,dt`$ | Time average of the node's own weight. Minimum, maximum and mean while present are given too |
+| Degree-strength correlation | $`r(d,s)`$ | Near 1, nodes with many neighbours also have a high total weight |
 
 **Bipartite streams.** $`\top`$ are the top nodes and $`\bot`$ the bottom nodes.
 
@@ -279,9 +300,9 @@ The diameter of the stream is its largest finite distance; the largest finite la
 
 | Transformation | Result | What it is for |
 |---|---|---|
-| Substream, k-core | The nodes and times you select | Studying one period or group on its own |
+| Substream, k-core, k-shell | The nodes and times you select | Studying one period or group on its own |
 | Δ-analysis | $`T^{\Delta}_{uv}=\{t:\ \exists t^{\prime}\in T_{uv},\ \lvert t-t^{\prime}\rvert\le\Delta/2\}`$ | Turning instantaneous events (messages, transactions) into lasting links |
-| Weight threshold | $`\omega(t,uv)\ge\tau`$ | Removing weak links |
+| Weight threshold | $`\omega(t,uv)\ge\tau`$, $`\omega(t,v)\ge\tau`$ | Removing weak links and nodes. How the network falls apart as the threshold changes is also drawn |
 | Projection | See the section below | Going from two kinds of nodes to one |
 | Line stream | Each link becomes a node | Studying relations rather than nodes |
 | Quotient stream | Each cluster becomes a node | Seeing relations between groups |
@@ -303,15 +324,29 @@ The diameter of the stream is its largest finite distance; the largest finite la
 
 ## From a bipartite to a one-mode network
 
-A stream with two kinds of nodes, such as people and projects or authors and papers, is turned into a stream with a single kind of node with **Transform › Top projection**. In the result, two nodes are linked for as long as they share a neighbour, and this link changes over time. There are three choices of link weight:
+A stream with two kinds of nodes, such as people and projects or authors and papers, is turned into a stream with a single kind of node with the **Top projection** and **Bottom projection** buttons, found in the **Stream** and **Transform** views. In the result, two nodes are linked for as long as they share a neighbour, and this link changes over time. The link weight can be computed in 15 ways:
 
-| Weight | Meaning |
-|---|---|
-| Unweighted | At least one common neighbour at that time |
-| Common neighbours | $`\omega(t,uv)=\lvert N_t(u)\cap N_t(v)\rvert`$ |
-| Jaccard coefficient | $`\omega(t,uv)=\frac{\lvert N_t(u)\cap N_t(v)\rvert}{\lvert N_t(u)\cup N_t(v)\rvert}`$ |
+| Weight | Formula | When to choose it |
+|---|---|---|
+| Common neighbours [2] | $`x=\lvert N_t(u)\cap N_t(v)\rvert`$ | Default. Neighbours shared at that time |
+| Unweighted [2] | $`x\geq 1`$ | At least one common neighbour |
+| Jaccard, at each time [2] | $`\frac{x}{\lvert N_t(u)\cup N_t(v)\rvert}`$ | Keeps well-connected nodes from looking close to everyone |
+| Jaccard, whole observation [2] | $`\frac{\lvert N(u)\cap N(v)\rvert}{\lvert N(u)\cup N(v)\rvert}`$ | One value per pair, constant over time |
+| Dice | $`\frac{2x}{d_u+d_v}`$ | Like Jaccard, giving overlap more value |
+| Cosine (Salton) | $`\frac{x}{\sqrt{d_u\,d_v}}`$ | Penalises different degrees less than Jaccard |
+| Overlap (Simpson) | $`\frac{x}{\min(d_u,d_v)}`$ | 1 when all neighbours of the smaller node are shared |
+| Newman | $`\sum_w\frac{1}{d_w-1}`$ | A crowded common neighbour counts little, one shared by only two counts fully |
+| Resource allocation | $`\sum_w\frac{1}{d_w}`$ | Each common neighbour splits one unit equally |
+| Adamic-Adar | $`\sum_w\frac{1}{\ln d_w}`$ | Discounts crowded common neighbours more gently |
+| Mean of weights * | $`\sum_w\frac{\omega_{uw}+\omega_{vw}}{2}`$ | Mean strength of the two links |
+| Product of weights * | $`\sum_w\omega_{uw}\,\omega_{vw}`$ | High when both links are strong |
+| Minimum weight * | $`\sum_w\min(\omega_{uw},\omega_{vw})`$ | The weaker link decides |
+| Maximum weight * | $`\sum_w\max(\omega_{uw},\omega_{vw})`$ | The stronger link decides |
+| Weighted cosine * | $`\frac{\sum_w\omega_{uw}\,\omega_{vw}}{\lVert\omega_u\rVert\,\lVert\omega_v\rVert}`$ | How similar the weight profiles are |
 
-Jaccard reduces the effect by which nodes with many neighbours look close to everyone.
+<sub>$`w`$ is a common neighbour of $`u`$ and $`v`$ at time $`t`$, and $`d`$ is the degree at that time. * appears only for weighted streams. Measures marked [2] are in the paper (there, Jaccard is a similarity of two nodes; using it as a link weight is an addition of this tool); the others are similarity measures common in network analysis.</sub>
+
+Density and clustering are high in projections, because a single common neighbour links everyone who shares it. Read them together with the bipartite measures.
 
 ## Validation and limits
 
@@ -319,7 +354,9 @@ Time is not sampled; measures are summed exactly over the periods in which nothi
 
 Known limits:
 
-- Node weights and shortest and fastest path trees are not available yet.
+- The lists of cliques and strong components contain only those that cover a single time interval.
+- All fastest paths from a node do not always fit into one tree. The tool reports how many nodes are left out.
+- In Δ-analysis, Δ is the same for the whole stream.
 - Betweenness is slow on large streams: about 13 seconds for 25 nodes and 200 links.
 - Two values printed in the papers do not fully match their own definitions. These, and the choices made where a definition is open to interpretation, are listed in the [definitions](docs/tanimlar.md) document (in Turkish).
 
@@ -351,10 +388,11 @@ npm run build
 
 ## Documentation
 
-These documents are in Turkish for now.
+Apart from the table glossary, these documents are in Turkish for now.
 
 | Document | Contents |
 |---|---|
+| [Table glossary](docs/table-glossary.md) | NT, ET, TT, WT and all their combinations |
 | [Data format](docs/veri-bicimi.md) | Excel, CSV and JSON structure, kinds of time |
 | [Definitions and interpretation](docs/tanimlar.md) | Computed concepts, differences from the papers |
 | [Function reference](docs/api.md) | Interface of the computational core |

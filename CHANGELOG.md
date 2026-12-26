@@ -5,6 +5,12 @@ Sürümler [anlamsal sürümleme](https://semver.org/lang/tr/) kuralını izler.
 ## Yayımlanmamış
 
 - Excel (`.xlsx`) dosyaları doğrudan açılır; Türkçe ve İngilizce şablon eklendi.
+- Tablo sözlüğü: NT, ET, TT, WT ve ağırlıklı, zamanlı, yönlü, iki parçalı bütün birleşimleri. Birden çok tablo birlikte içe aktarılır, etkin akış aynı kodlarla dışa aktarılır.
+- Zamansız tablolar durağan ağ olarak açılır; zaman tablosu gözlem aralıklarını ve adlı dönemleri verir.
+- Düğüm ağırlıkları: ölçüler, düğüm eşiği, çizimde gösterim.
+- İzdüşüm için 15 ağırlık seçeneği.
+- En kısa ve en hızlı yol ağaçları, k-kabuk, küme komşuluğu, bir anın aradalığı.
+- Ağırlıkların zamanla değişimi, eşik eğrisi, derece ve güç ilintisi, giriş ve çıkış derecesi ilintisi.
 - README iki dilde yöntemi, veri hazırlamayı ve ölçülerin formüllerini anlatır.
 - Hata iletileri İngilizce arayüzde İngilizcedir.
 - İki parçalı örnek, kişiler ve projelerden oluşan genel bir örnekle değişti.

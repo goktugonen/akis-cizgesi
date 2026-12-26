@@ -1,4 +1,4 @@
-import { meet, measure, has, cmp } from './time.js';
+import { meet, measure, has, unite } from './time.js';
 import { like, unweightedPieces } from './stream.js';
 
 const EPS = 1e-9;
@@ -221,18 +221,119 @@ export function reachable(S, r) {
 /** Kök r'nin çağlayanı: en büyük öncü yol ağacı, alt akış olarak. */
 export function cascade(S, r) {
   const { G, arr, prev } = foremostTree(S, r);
-  const times = new Map(S.V.map((v) => [v, []])), at = new Map();
-  G.segs.forEach((x, i) => {
-    if (arr[i] === Infinity) return;
-    times.get(x.node).push({ b: arr[i], bs: 0, e: x.iv.e, es: S.discrete ? 0 : 1 });
-    if (prev[i] === undefined) return;
-    const p = G.segs[prev[i]].node, t = arr[i], swap = !S.directed && at.has(x.node + '\0' + p);
+  return treeStream(G, G.segs.flatMap((x, i) => (arr[i] === Infinity ? [] : [{ seg: i, b: arr[i], e: x.e, from: prev[i] }])));
+}
+
+/** Ağacın düğüm parçaları {seg, b, e, from} → alt akış; her bağlantı tek anlıktır (t = b). */
+function treeStream(G, parts) {
+  const S = G.S, times = new Map(S.V.map((v) => [v, []])), at = new Map();
+  const iv = (b, e) => (S.discrete ? { b, bs: 0, e: e + 1, es: 0 } : { b, bs: 0, e, es: 1 });
+  for (const { seg, b, e, from } of parts) {
+    const x = G.segs[seg];
+    times.get(x.node).push(e === x.e ? { b, bs: 0, e: x.iv.e, es: x.iv.es } : iv(b, e));
+    if (from === undefined) continue;
+    const p = G.segs[from].node, swap = !S.directed && at.has(x.node + '\0' + p);
     const [u, v] = swap ? [x.node, p] : [p, x.node], k = u + '\0' + v;
     if (!at.has(k)) at.set(k, { u, v, times: [] });
-    at.get(k).times.push(S.discrete ? { b: t, bs: 0, e: t + 1, es: 0 } : { b: t, bs: 0, e: t, es: 1 });
+    at.get(k).times.push(iv(b, b));
+  }
+  const links = [...at.values()].map((l) => { l.times = unite(l.times); return { ...l, pieces: unweightedPieces(l.times) }; });
+  return like(S, { times: new Map([...times].map(([v, ts]) => [v, unite(ts)])), links, weighted: false });
+}
+
+/**
+ * Kök r'nin yol ağacı: r'den her (t,v) ∈ W' öğesine tek yol vardır ve bu yol S'de de en iyisidir.
+ * kind: 'foremost' (çağlayan), 'shortest', 'fastest'. { stream, reached, covered } döner;
+ * reached erişilebilen, covered ağaçta yer alan düğüm sayısıdır.
+ * En kısa ve en hızlı ağaçta düğüm, yolunun en iyi olduğu zamanlarda yer alır. En hızlı yolların
+ * hepsini tek ağaçta tutmak her akışta olanaklı değildir; sığmayan düğümler dışarıda kalır.
+ */
+export function pathTree(S, r, kind = 'foremost') {
+  const reached = new Set(reachable(S, r).map((x) => x.id)).size;
+  const stream = kind === 'foremost' ? cascade(S, r) : { shortest: shortestTree, fastest: fastestTree }[kind](S, r);
+  return { stream, reached, covered: S.V.filter((v) => stream.times.get(v).length).length };
+}
+
+const rootSeg = (G, [alpha, u]) => {
+  const s = segAt(G, String(u), Number(alpha));
+  if (s === undefined) throw new Error(`"${u}" düğümü ${alpha} anında mevcut değil`);
+  return s;
+};
+/** İki parça arasında beklenerek geçilemez mi? */
+const apart = (S, x, y) => (x.b > y.b ? apart(S, y, x) : y.b - x.e > (S.discrete ? 1 : 0));
+
+function shortestTree(S, r) {
+  const G = pathGraph(S), s = rootSeg(G, r), best = layers(G, s, Number(r[0]));
+  // Her durağın en az atlamalı katmanı sonuna kadar, ara katmanlar yalnız gereken son kalkışa kadar tutulur.
+  const need = new Map();
+  best.forEach((L, i) => { if (L) need.set(L[0], G.segs[i].e); });
+  for (const L of best.flatMap((x) => (x ? [x[0]] : []))) for (let x = L; x.prev; x = x.prev) if ((need.get(x.prev) ?? -Infinity) < x.t) need.set(x.prev, x.t);
+  const parts = new Map([...need].map(([L, e]) => [L, { seg: L.seg, b: L.arr, e, from: L.prev?.seg, L }]));
+  const kept = [];
+  // Ayrık zamanda bitişik iki parça tek mevcudiyet sayılır ve ikinci bir yol doğurur; sonraki parça bırakılır.
+  for (const p of [...parts.values()].sort((a, b) => a.L.h - b.L.h || a.b - b.b)) {
+    if (p.L.prev && !parts.get(p.L.prev).in) continue;
+    if (kept.some((q) => q.seg === p.seg && !apart(S, p, q))) continue;
+    p.in = true; kept.push(p);
+  }
+  return treeStream(G, kept);
+}
+
+function fastestTree(S, r) {
+  const G = pathGraph(S), s = rootSeg(G, r), alpha = Number(r[0]), end = G.segs[s].e;
+  const starts = [...new Set([alpha, ...G.cuts.filter((c) => c > alpha && c <= end)])];
+  const runs = starts.map((a) => ({ a, L: layers(G, s, a).map((x) => x && x[x.length - 1]) }));
+  /** r'den (t, durak) öğesine gecikme. */
+  const latency = (seg, t) => (seg === s ? 0 : runs.reduce((m, { a, L }) => (L[seg] && L[seg].arr <= t ? Math.min(m, L[seg].arr - a) : m), Infinity));
+  const placed = G.segs.map(() => []);
+  placed[s].push({ seg: s, b: alpha, e: end, a: null });
+  const goals = G.segs.flatMap((x, i) => {
+    const lat = latency(i, x.e);
+    return i === s || lat === Infinity ? [] : [{ i, lat, ways: runs.filter(({ a, L }) => L[i] && eq(L[i].arr - a, lat)).map(({ a, L }) => ({ a, L: L[i] })).sort((p, q) => p.L.h - q.L.h || p.L.arr - q.L.arr) }];
+  }).sort((p, q) => p.ways[0].L.h - q.ways[0].L.h || p.lat - q.lat);
+  /** Yolu ağaca ekler; ağacı ya da en hızlı olma koşulunu bozuyorsa hiçbir şeyi değiştirmez. */
+  const graft = ({ i }, { a, L }) => {
+    const hops = [];
+    for (let x = L; x.prev; x = x.prev) hops.push(x);
+    let need = { seg: i, b: L.arr, e: L.arr }, from = null;
+    const add = [], grow = [];
+    for (const x of hops) {
+      const P = x.prev.seg;
+      const hit = placed[need.seg].filter((q) => !apart(S, need, q));
+      if (hit.length) {
+        const q = hit[0];
+        if (hit.length > 1 || q.a !== a || q.b > need.b) return false;
+        grow.push([q, Math.max(q.e, need.e)]); from = q; break;
+      }
+      if (!eq(latency(need.seg, need.e), need.b - a)) return false;
+      add.push({ ...need, a, from: P });
+      need = { seg: P, b: x.prev.arr, e: x.t };
+      if (P === s) { from = placed[s][0]; break; }
+    }
+    if (!from) return false;
+    for (const [q, e] of grow) {
+      if (placed[q.seg].some((o) => o !== q && !apart(S, { ...q, e }, o)) || !eq(latency(q.seg, e), q.b - a)) return false;
+    }
+    for (const [q, e] of grow) q.e = e;
+    for (const p of add) placed[p.seg].push(p);
+    return true;
+  };
+  for (const g of goals) g.ways.some((w) => graft(g, w));
+  // Yollar yerleştikten sonra her durağın son parçası, yolu hâlâ en hızlıysa durağın sonuna uzar.
+  placed.forEach((ps, i) => {
+    const q = ps.sort((x, y) => x.b - y.b)[ps.length - 1];
+    if (q && i !== s && eq(latency(i, G.segs[i].e), q.b - q.a)) q.e = G.segs[i].e;
   });
-  const links = [...at.values()].map((l) => { l.times.sort((a, b) => cmp(a.b, a.bs, b.b, b.bs)); return { ...l, pieces: unweightedPieces(l.times) }; });
-  return like(S, { times, links, weighted: false });
+  return treeStream(G, placed.flat());
+}
+
+/** S, r kökünden bir ağaç mı: W'nin her öğesine r'den tek basit yol var mı ([1] bölüm 16). */
+export function isTree(S, r) {
+  const { G, arr, prev } = foremostTree(S, r);
+  if (G.segs.some((x, i) => arr[i] !== x.b)) return false;
+  const above = (x, y) => { for (let i = x; i !== undefined; i = prev[i]) if (i === y) return true; return false; };
+  // Ağaçtaki tek anlık giriş ya da ataya dönüş dışındaki her geçiş ikinci bir basit yol verir.
+  return G.segs.every((x, i) => x.arcs.every((a) => above(i, a.to) || (prev[a.to] === i && a.b === a.e && a.b === G.segs[a.to].b)));
 }
 
 /** S güçlü bağlı mı: α ≤ ω olan her (α,u), (ω,v) ∈ W için yol var mı. */

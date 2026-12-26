@@ -1,8 +1,8 @@
-import { meet, unite, measure, sumPieces, clipPiece } from './time.js';
+import { meet, unite, measure, sumPieces, has } from './time.js';
 import { sweep, quadrature, hasLinearWeights, wAt } from './sweep.js';
-import { basics, div } from './basic.js';
-import { like, undirectedView, unweightedPieces, linkTimes } from './stream.js';
-import { has } from './time.js';
+import { basics, div, metrics, weightIntegral } from './basic.js';
+import { like, undirectedView, unweightedPieces, linkTimes, nodePieces } from './stream.js';
+import { thresholdStream } from './struct.js';
 
 // ── Ağırlıklı akış ────────────────────────────────────────────────────────
 
@@ -16,7 +16,7 @@ function weightedAll(S0) {
   if (wcache.has(S0)) return wcache.get(S0);
   const S = undirectedView(S0), lin = hasLinearWeights(S), T = measure(S.T);
   const zero = () => Object.fromEntries(KINDS.map((k) => [k, [0, 0]]));
-  const node = new Map(S.V.map((v) => [v, { s: 0, d: 0, barrat: 0, cc: zero() }]));
+  const node = new Map(S.V.map((v) => [v, { s: 0, d: 0, barrat: 0, near: 0, room: 0, cc: zero() }]));
   let wMin = Infinity, wMax = -Infinity, sum = 0, E = 0;
   for (const l of S.links) for (const p of l.pieces) {
     wMin = Math.min(wMin, p.w0, p.w1); wMax = Math.max(wMax, p.w0, p.w1);
@@ -32,8 +32,8 @@ function weightedAll(S0) {
         const A = G.out.get(N[i][0]);
         for (let j = i + 1; j < N.length; j++) {
           const a = N[i][1], b = N[j][1], p = A.get(N[j][0]);
-          r.cc.product[1] += a * b * q;
-          if (p) { r.cc.product[0] += a * b * wAt(S, p, t) * q; r.barrat += 2 * (a + b) * q; }
+          r.cc.product[1] += a * b * q; r.room += q;
+          if (p) { r.near += wAt(S, p, t) * q; r.cc.product[0] += a * b * wAt(S, p, t) * q; r.barrat += 2 * (a + b) * q; }
           for (const k in VAL) { const x = VAL[k](a, b) * q; r.cc[k][1] += x; if (p) r.cc[k][0] += x; }
         }
       }
@@ -52,19 +52,68 @@ export function weightedMetrics(S0) {
   return {
     wMin: any ? wMin : 0, wMax: any ? wMax : 0, wMean: div(sum, E),
     densityMaxPresent: div(sum, any ? wMax * E : 0), densityMaxPossible: div(sum, any ? wMax * T * VV : 0), densityCertainty: div(sum, T * VV), tr,
+    degreeStrength: correlation([...node.values()].map((r) => r.d), [...node.values()].map((r) => r.s)),
   };
 }
 
 export function weightedNode(S0) {
-  const { T, node } = weightedAll(S0), out = new Map();
+  const { T, node, wMax } = weightedAll(S0), out = new Map();
   for (const [v, r] of node) {
     const s = div(r.s, T), d = div(r.d, T), den = 2 * s * (d - 1);
-    out.set(v, { strength: s, ccBarrat: den > 0 ? r.barrat / T / den : 0, cc: Object.fromEntries(KINDS.map((k) => [k, div(...r.cc[k])])) });
+    out.set(v, { strength: s, ccBarrat: den > 0 ? r.barrat / T / den : 0, ccDensity: div(r.near, wMax * r.room), cc: Object.fromEntries(KINDS.map((k) => [k, div(...r.cc[k])])) });
   }
   return out;
 }
 /** Derece ile gücün birleşimi: d(v)·(s(v)/d(v))^α */
 export const degreeStrength = (d, s, alpha) => (d ? d * (s / d) ** alpha : 0);
+
+/** Pearson ilintisi; değişkenlerden biri sabitse tanımsız (null). */
+export function correlation(xs, ys) {
+  const n = xs.length, mx = xs.reduce((s, x) => s + x, 0) / n, my = ys.reduce((s, y) => s + y, 0) / n;
+  let a = 0, b = 0, c = 0;
+  xs.forEach((x, i) => { a += (x - mx) * (ys[i] - my); b += (x - mx) ** 2; c += (ys[i] - my) ** 2; });
+  return b * c > 1e-24 ? a / Math.sqrt(b * c) : null;
+}
+
+/** Düğüm ağırlıkları: ω(v) = (1/|T|)∫ω(t,v)dt, mevcutken ortalama, en küçük ve en büyük. */
+export function nodeWeightMetrics(S) {
+  const T = measure(S.T), node = new Map();
+  let sum = 0, W = 0, wMin = Infinity, wMax = -Infinity;
+  for (const v of S.V) {
+    const ps = nodePieces(S, v), x = weightIntegral(ps), pres = measure(S.times.get(v));
+    if (!ps.length) { node.set(v, { mean: 0, meanPresent: 0, wMin: 0, wMax: 0 }); continue; }
+    const lo = Math.min(...ps.map((p) => Math.min(p.w0, p.w1))), hi = Math.max(...ps.map((p) => Math.max(p.w0, p.w1)));
+    sum += x; W += pres; wMin = Math.min(wMin, lo); wMax = Math.max(wMax, hi);
+    node.set(v, { mean: div(x, T), meanPresent: div(x, pres), wMin: lo, wMax: hi });
+  }
+  return { wMin: W ? wMin : 0, wMax: W ? wMax : 0, wMean: div(sum, W), node };
+}
+
+/** G_t'nin ağırlıklı ölçüleri, hücre hücre. Doğrusal değişen ağırlıkta değer hücrenin ortasındadır. */
+export function weightedSeries(S0) {
+  const S = undirectedView(S0), out = [];
+  sweep(S, (c, G) => {
+    const t = S.discrete ? c.b + (c.e - 1 - c.b) / 2 : (c.b + c.e) / 2, k = G.present.size;
+    let sum = 0, node = 0, closed = 0, all = 0;
+    for (const v of G.present) {
+      node += S.nodeWeighted ? wAt(S, G.weight.get(v), t) : 1;
+      const N = [...G.out.get(v)].map(([u, p]) => [u, wAt(S, p, t)]);
+      N.forEach(([u, a], i) => { sum += a; for (const [w, b] of N.slice(i + 1)) { const p = G.out.get(u).get(w); all += a * b; if (p) closed += a * b * wAt(S, p, t); } });
+    }
+    out.push({ b: c.b, e: c.e, strength: div(sum, k), weight: div(sum, 2 * G.links), tr: div(closed, all), nodeWeight: div(node, k) });
+  }, { weights: true });
+  return out;
+}
+
+/** S_τ'nun ölçüleri τ'ya göre nasıl değişiyor ([2] bölüm 2). */
+export function thresholdCurve(S, { steps = 24 } = {}) {
+  const vals = [...new Set(S.links.flatMap((l) => l.pieces.flatMap((p) => [p.w0, p.w1])))].sort((a, b) => a - b);
+  const taus = vals.length <= steps ? vals : Array.from({ length: steps }, (_, i) => vals[0] + ((vals[vals.length - 1] - vals[0]) * i) / (steps - 1));
+  return taus.map((tau) => {
+    const R = thresholdStream(S, tau), m = metrics(R), b = S.bipartite ? bipartiteMetrics(R) : null;
+    return { tau, m: m.m, density: b ? b.density : m.density, degree: m.dS, tr: b ? b.tr : m.tr, pairs: R.links.length };
+  });
+}
 
 // ── İki parçalı akış ──────────────────────────────────────────────────────
 
@@ -106,20 +155,41 @@ function commonCounts(S, G, side) {
 }
 
 /**
- * İzdüşüm. weighted: false → ağırlıksız; true ya da 'count' → ω(t,uv) = |N_t(u) ∩ N_t(v)|;
- * 'jaccard' → ω(t,uv) = |N_t(u) ∩ N_t(v)| / |N_t(u) ∪ N_t(v)| (anlık Jaccard katsayısı).
+ * İzdüşümde bağlantı ağırlığı seçenekleri. x: ortak komşu sayısı, a ve b: iki düğümün o andaki
+ * dereceleri, k: ortak komşunun derecesi, p ve q: iki düğümün ortak komşuya bağlantı ağırlıkları.
+ * [2]'de yalnız ağırlıksız izdüşüm ve ortak komşu sayısı vardır; 'jaccard' ve 'global' [2]'deki iki
+ * Jaccard katsayısının ağırlık olarak kullanılmasıdır; ötekiler ağ yazınındaki ölçülerin G_t'ye uygulanmasıdır.
  */
+const SHARE = {
+  newman: (k) => 1 / (k - 1), resource: (k) => 1 / k, adamic: (k) => 1 / Math.log(k),
+  mean: (k, p, q) => (p + q) / 2, product: (k, p, q) => p * q, min: (k, p, q) => Math.min(p, q), max: (k, p, q) => Math.max(p, q), weightedCosine: (k, p, q) => p * q,
+};
+const SCALE = {
+  jaccard: (x, a, b) => x / (a + b - x), dice: (x, a, b) => (2 * x) / (a + b), cosine: (x, a, b) => x / Math.sqrt(a * b), overlap: (x, a, b) => x / Math.min(a, b),
+};
+export const PROJECTION_WEIGHTS = ['none', 'count', 'jaccard', 'global', 'dice', 'cosine', 'overlap', 'newman', 'resource', 'adamic', 'mean', 'product', 'min', 'max', 'weightedCosine'];
+/** Bağlantı ağırlıklarını kullanan seçenekler. */
+export const PROJECTION_USES_WEIGHTS = ['mean', 'product', 'min', 'max', 'weightedCosine'];
+
+/** İzdüşüm. weighted: false/'none' → ağırlıksız; true/'count' → ω(t,uv) = |N_t(u) ∩ N_t(v)|; ötekiler PROJECTION_WEIGHTS'te. */
 export function projection(S0, side, { weighted = false } = {}) {
   need(S0);
-  const S = undirectedView(S0), V = sideOf(S, side), at = new Map(), N = new Map();
+  const kind = weighted === true ? 'count' : weighted || 'none';
+  if (!PROJECTION_WEIGHTS.includes(kind)) throw new Error(`Bilinmeyen izdüşüm ağırlığı: "${kind}"`);
+  const S = undirectedView(S0), V = sideOf(S, side);
+  const links = ['none', 'count', 'global'].includes(kind) ? sharedLinks(S, side, V, kind) : measuredLinks(S, side, V, kind);
+  return like(S, { V, times: new Map(V.map((v) => [v, S.times.get(v)])), links, bipartite: false, weighted: kind !== 'none', side: new Map() });
+}
+
+function sharedLinks(S, side, V, kind) {
+  const at = new Map(), N = new Map(), rank = new Map(V.map((v, i) => [v, i]));
   for (const l of S.links) {
     const [a, b] = S.side.get(l.u) === side ? [l.u, l.v] : [l.v, l.u];
     if (!N.has(b)) N.set(b, []);
     N.get(b).push([a, l.times]);
   }
-  const at0 = new Map(V.map((v, i) => [v, i]));
   for (const L of N.values()) {
-    L.sort((x, y) => at0.get(x[0]) - at0.get(y[0]));
+    L.sort((x, y) => rank.get(x[0]) - rank.get(y[0]));
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
       const ts = meet(L[i][1], L[j][1]);
       if (!ts.length) continue;
@@ -128,18 +198,42 @@ export function projection(S0, side, { weighted = false } = {}) {
       at.get(k).raw.push(...ts);
     }
   }
-  const degree = new Map(); // d_t(v), parça parça sabit
-  if (weighted === 'jaccard') for (const v of V) degree.set(v, sumPieces(unweightedPieces(S.links.filter((l) => l.u === v || l.v === v).flatMap((l) => l.times)), S.discrete, true));
-  const links = [...at.values()].map(({ u, v, raw }) => {
-    const times = unite(raw);
-    let pieces = weighted ? sumPieces(unweightedPieces(raw), S.discrete, true) : unweightedPieces(times);
-    if (weighted === 'jaccard') pieces = pieces.flatMap((p) => degree.get(u).flatMap((a) => degree.get(v).flatMap((b) => {
-      const [c] = meet(meet([p], [a]), [b]);
-      return c ? [{ ...c, w0: p.w0 / (a.w0 + b.w0 - p.w0), w1: p.w0 / (a.w0 + b.w0 - p.w0) }] : [];
-    })));
-    return { u, v, times, pieces };
+  const near = kind === 'global' ? new Map(V.map((v) => [v, nbrs(S, v)])) : null;
+  return [...at.values()].map(({ u, v, raw }) => {
+    const times = unite(raw), w = near && jaccard(S, u, v, near.get(u), near.get(v));
+    return { u, v, times, pieces: near ? times.map((x) => ({ ...x, w0: w, w1: w })) : kind === 'count' ? sumPieces(unweightedPieces(raw), S.discrete, true) : unweightedPieces(times) };
   });
-  return like(S, { V, times: new Map(V.map((v) => [v, S.times.get(v)])), links, bipartite: false, weighted: !!weighted, side: new Map() });
+}
+
+/** Ortak komşuların kendisine ya da bağlantı ağırlığına bakan seçenekler, G_t'nin sabit olduğu her hücrede. */
+function measuredLinks(S, side, V, kind) {
+  const uses = PROJECTION_USES_WEIGHTS.includes(kind), lin = uses && hasLinearWeights(S);
+  if (lin && kind !== 'mean') throw new Error('Bu izdüşüm ağırlığı, zamanla doğrusal değişen bağlantı ağırlıklarında kullanılamaz; ortalamayı seçin');
+  const at = new Map(), rank = new Map(V.map((v, i) => [v, i])), share = SHARE[kind];
+  sweep(S, (c, G) => {
+    if (!G.links) return;
+    const ends = lin ? [c.b, S.discrete ? c.e - 1 : c.e] : [c.b], cell = new Map();
+    const wt = (p, t) => (uses ? wAt(S, p, t) : 1);
+    for (const w of G.present) {
+      if (S.side.get(w) === side) continue;
+      const L = [...G.out.get(w)].sort((x, y) => rank.get(x[0]) - rank.get(y[0])), k = L.length;
+      for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
+        const key = L[i][0] + '\0' + L[j][0];
+        if (!cell.has(key)) cell.set(key, { u: L[i][0], v: L[j][0], x: ends.map(() => 0) });
+        const r = cell.get(key);
+        ends.forEach((t, n) => { r.x[n] += share ? share(k, wt(L[i][1], t), wt(L[j][1], t)) : 1; });
+      }
+    }
+    for (const [key, { u, v, x }] of cell) {
+      const A = G.out.get(u), B = G.out.get(v);
+      if (SCALE[kind]) x[0] = SCALE[kind](x[0], A.size, B.size);
+      if (kind === 'weightedCosine') { const n = (M) => [...M.values()].reduce((s, p) => s + wAt(S, p, c.b) ** 2, 0); x[0] /= Math.sqrt(n(A) * n(B)) || 1; }
+      if (!at.has(key)) at.set(key, { u, v, pieces: [] });
+      const ps = at.get(key).pieces, last = ps[ps.length - 1], w0 = x[0], w1 = x[x.length - 1];
+      if (last && last.e === c.b && last.es === c.bs && last.w0 === last.w1 && last.w0 === w0 && w0 === w1) { last.e = c.e; last.es = c.es; } else ps.push({ b: c.b, bs: c.bs, e: c.e, es: c.es, w0, w1 });
+    }
+  }, { points: true, weights: uses });
+  return [...at.values()].map((l) => ({ ...l, times: unite(l.pieces) }));
 }
 
 const nbrs = (S, v) => { const m = new Map(); for (const l of S.links) if (l.u === v) m.set(l.v, l.times); else if (l.v === v) m.set(l.u, l.times); return m; };
@@ -265,7 +359,7 @@ export function directedMetrics(S) {
   const r = directedAll(S);
   let cyc = 0, tra = 0, den = 0;
   for (const x of r.node.values()) { cyc += x.cyc; tra += x.tra; den += x.den; }
-  return { density: div(r.E, r.room), loops: div(r.loops, r.W), symmetric: div(r.sym, r.E), trCyclic: div(cyc, den), trTransitive: div(tra, den) };
+  return { density: div(r.E, r.room), loops: div(r.loops, r.W), symmetric: div(r.sym, r.E), trCyclic: div(cyc, den), trTransitive: div(tra, den), inOut: correlation([...r.node.values()].map((x) => x.dIn), [...r.node.values()].map((x) => x.dOut)) };
 }
 export function directedNode(S) {
   const { T, node } = directedAll(S);
@@ -274,4 +368,3 @@ export function directedNode(S) {
     ccOut: div(...r.out), ccIn: div(...r.in), ccCyclic: div(r.cyc, r.den), ccTransitive: div(r.tra, r.den),
   }]));
 }
-export { clipPiece };

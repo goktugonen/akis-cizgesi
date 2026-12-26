@@ -4,16 +4,17 @@ import { cmp, last, weightAt } from './time.js';
  * Zamanı G_t'nin sabit kaldığı hücrelere böler ve her hücrede geri çağırır.
  * Bütün ölçüler bu hücreler üzerinden toplamdır; örnekleme ya da dilimleme yoktur.
  * G: { present:Set, out:Map(id→Map(id→parça)), in: aynı, links: canlı bağlantı sayısı }.
- * Yönsüz akışta out === in.
+ * Yönsüz akışta out === in. weights: hücreler ağırlık parçalarında da bölünür; G.weight düğüm parçalarını tutar.
  */
 export function sweep(S, cb, { points = false, weights = false } = {}) {
   const ev = [];
   const add = (iv, f, g) => { ev.push([iv.b, iv.bs, 1, f], [iv.e, iv.es, 0, g]); };
   const present = new Set(), out = new Map(), inn = S.directed ? new Map() : out;
   for (const v of S.V) { out.set(v, new Map()); if (S.directed) inn.set(v, new Map()); }
-  const G = { present, out, in: inn, links: 0 };
+  const G = { present, out, in: inn, links: 0, weight: new Map() };
   for (const iv of S.T) add(iv, () => {}, () => {});
   for (const [v, ivs] of S.times) for (const iv of ivs) add(iv, () => present.add(v), () => present.delete(v));
+  if (weights && S.nodeWeighted) for (const [v, ps] of S.nodePieces) for (const p of ps) add(p, () => G.weight.set(v, p), () => G.weight.delete(v));
   for (const l of S.links) for (const p of weights ? l.pieces : l.times) {
     add(p, () => { out.get(l.u).set(l.v, p); inn.get(l.v).set(l.u, p); G.links++; },
       () => { out.get(l.u).delete(l.v); inn.get(l.v).delete(l.u); G.links--; });

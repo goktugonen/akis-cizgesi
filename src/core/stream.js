@@ -4,7 +4,17 @@ import { makeIv, unite, meet, minus, measure, toRaw, last, has, sumPieces, clipP
  * S = (T, V, W, E). İç gösterim:
  *   T: aralık listesi, V: kimlik dizisi, times: Map(id → aralık listesi) (= T_v),
  *   links: [{u, v, times (= T_uv), pieces (ağırlıklı parçalar)}]
+ *   nodePieces: Map(id → ağırlıklı parçalar), yalnız nodeWeighted akışta (ω(t,v)).
  */
+
+/** [b,e] · [b,e,w] · [b,e,w0,w1]; açık uç işaretleri [b,e,sol,sağ] ya da [b,e,w0,w1,sol,sağ] */
+function pieceOf(r, weight, discrete) {
+  const flags = typeof r[2] === 'boolean' ? [r[2], r[3]] : [r[4], r[5]];
+  const p = makeIv([r[0], r[1], ...flags], discrete);
+  p.w0 = typeof r[2] === 'number' ? r[2] : weight;
+  p.w1 = typeof r[3] === 'number' ? r[3] : p.w0;
+  return p;
+}
 export function createStream(spec) {
   const { discrete = false, directed = false, bipartite = false, strict = false } = spec;
   const nodes = (spec.nodes || []).map((n) => (typeof n === 'object' ? n : { id: n }));
@@ -19,13 +29,17 @@ export function createStream(spec) {
     if (lo > hi) { lo = 0; hi = 0; }
     T = [makeIv([lo, hi], discrete)];
   }
-  const V = [], times = new Map(), side = new Map(), label = new Map(), group = new Map();
+  const V = [], times = new Map(), side = new Map(), label = new Map(), group = new Map(), rawNode = new Map();
+  let nodeWeighted = !!spec.nodeWeighted;
   const addNode = (id, n) => {
     if (!times.has(id)) { V.push(id); times.set(id, []); }
     if (n?.side) side.set(id, n.side);
     if (n?.label) label.set(id, n.label);
     if (n?.group) group.set(id, n.group);
-    const ts = n?.times ? unite(n.times.map((r) => makeIv(r, discrete))) : T;
+    const ps = n?.times ? n.times.map((r) => pieceOf(r, n.weight ?? 1, discrete)) : T.map((x) => ({ ...x, w0: n?.weight ?? 1, w1: n?.weight ?? 1 }));
+    if (ps.some((p) => p.w0 !== 1 || p.w1 !== 1)) nodeWeighted = true;
+    rawNode.set(id, [...(rawNode.get(id) || []), ...ps]);
+    const ts = unite(ps);
     const inT = meet(ts, T);
     if (strict && measure(inT) !== measure(ts)) throw new Error(`"${id}" düğümü T dışında zaman içeriyor`);
     times.set(id, unite([...times.get(id), ...inT]));
@@ -42,11 +56,7 @@ export function createStream(spec) {
     const key = pairKey(u, v);
     if (!byKey.has(key)) byKey.set(key, { u, v, raw: [] });
     for (const r of l.times || rawT || [[T[0].b, last(T[T.length - 1], discrete)]]) {
-      // [b,e] · [b,e,w] · [b,e,w0,w1]; açık uç işaretleri [b,e,sol,sağ] ya da [b,e,w0,w1,sol,sağ]
-      const flags = typeof r[2] === 'boolean' ? [r[2], r[3]] : [r[4], r[5]];
-      const p = makeIv([r[0], r[1], ...flags], discrete);
-      p.w0 = typeof r[2] === 'number' ? r[2] : l.weight ?? 1;
-      p.w1 = typeof r[3] === 'number' ? r[3] : p.w0;
+      const p = pieceOf(r, l.weight ?? 1, discrete);
       if (p.w0 !== 1 || p.w1 !== 1) weighted = true;
       byKey.get(key).raw.push(p);
     }
@@ -72,7 +82,8 @@ export function createStream(spec) {
     }
     for (const v of V) if (!side.has(v)) side.set(v, 'bottom');
   }
-  return build({ discrete, directed, bipartite, weighted, T, V, times, links, side, label, group, clipped });
+  const nodePieces = nodeWeighted ? new Map(V.map((v) => [v, sumPieces(rawNode.get(v), discrete)])) : null;
+  return build({ discrete, directed, bipartite, weighted, nodeWeighted, nodePieces, T, V, times, links, side, label, group, clipped });
 }
 
 const other = (s) => (s === 'top' ? 'bottom' : 'top');
@@ -86,21 +97,25 @@ function piecesOf(raw, ts, weighted, discrete) {
 /** İç gösterimden akış kurar (türetilmiş akışlar bunu kullanır). */
 export function build(o) {
   const S = {
-    discrete: false, directed: false, bipartite: false, weighted: false,
+    discrete: false, directed: false, bipartite: false, weighted: false, nodeWeighted: false, nodePieces: null,
     side: new Map(), label: new Map(), group: new Map(), clipped: 0, ...o,
   };
   S.links = S.links.filter((l) => l.times.length);
+  // Düğüm ağırlıkları her zaman düğümün mevcudiyetine kırpılır.
+  S.nodePieces = S.nodeWeighted ? new Map(S.V.map((v) => [v, clipPieces(S.nodePieces.get(v) || [], S.times.get(v), S.discrete)])) : null;
   S.linkMap = new Map(S.links.map((l) => [pairKey(l.u, l.v), l]));
   return S;
 }
 
-export const like = (S, o) => build({ discrete: S.discrete, directed: S.directed, bipartite: S.bipartite, weighted: S.weighted, T: S.T, V: S.V, times: S.times, side: S.side, label: S.label, group: S.group, links: S.links, ...o });
+export const like = (S, o) => build({ discrete: S.discrete, directed: S.directed, bipartite: S.bipartite, weighted: S.weighted, nodeWeighted: S.nodeWeighted, nodePieces: S.nodePieces, T: S.T, V: S.V, times: S.times, side: S.side, label: S.label, group: S.group, links: S.links, ...o });
 
 export function linkOf(S, u, v) {
   return S.linkMap.get(pairKey(u, v)) || (S.directed ? undefined : S.linkMap.get(pairKey(v, u)));
 }
 export const linkTimes = (S, u, v) => linkOf(S, u, v)?.times || [];
 export const unweightedPieces = (ts) => ts.map((x) => ({ ...x, w0: 1, w1: 1 }));
+/** ω(t,v) parçaları; ağırlıksız düğümde 1. */
+export const nodePieces = (S, v) => (S.nodeWeighted ? S.nodePieces.get(v) : unweightedPieces(S.times.get(v) || []));
 
 /** Dışarıdan verilen kümeyi {id: [[b,e],…]} iç gösterime çevirir ve W ile kesiştirir. */
 export function cluster(S, C) {
@@ -173,8 +188,10 @@ export function union(A, B) {
     mine.times = unite([...mine.times, ...l.times]);
     mine.pieces = weighted ? sumPieces([...mine.pieces, ...l.pieces], A.discrete) : unweightedPieces(mine.times);
   }
+  const nodeWeighted = A.nodeWeighted || B.nodeWeighted;
   return like(A, {
-    weighted, T: unite([...A.T, ...B.T]), V, links,
+    weighted, nodeWeighted, T: unite([...A.T, ...B.T]), V, links,
+    nodePieces: nodeWeighted ? new Map(V.map((v) => [v, sumPieces([...nodePieces(A, v) || [], ...nodePieces(B, v) || []], A.discrete)])) : null,
     times: new Map(V.map((v) => [v, unite([...(A.times.get(v) || []), ...(B.times.get(v) || [])])])),
     side: new Map([...B.side, ...A.side]), label: new Map([...B.label, ...A.label]), group: new Map([...B.group, ...A.group]),
   });
@@ -213,21 +230,22 @@ export function mutualView(S) {
 export function toSpec(S) {
   const R = (x) => toRaw(x, S.discrete);
   const full = JSON.stringify(S.T.map(R));
+  const weigh = (p) => {
+    const [b, e, ...open] = R(p);
+    return open.length ? [b, e, p.w0, p.w1, ...open] : p.w0 === p.w1 ? [b, e, p.w0] : [b, e, p.w0, p.w1];
+  };
   return {
-    T: S.T.map(R), discrete: S.discrete, directed: S.directed, bipartite: S.bipartite, weighted: S.weighted,
+    T: S.T.map(R), discrete: S.discrete, directed: S.directed, bipartite: S.bipartite, weighted: S.weighted, nodeWeighted: S.nodeWeighted,
     nodes: S.V.map((id) => {
       const n = { id }, ts = S.times.get(id).map(R);
-      if (JSON.stringify(ts) !== full) n.times = ts;
+      if (S.nodeWeighted) n.times = S.nodePieces.get(id).map(weigh);
+      else if (JSON.stringify(ts) !== full) n.times = ts;
       for (const k of ['side', 'label', 'group']) if (S[k].has(id)) n[k] = S[k].get(id);
       return n;
     }),
     links: S.links.map((l) => ({
       u: l.u, v: l.v,
-      times: (S.weighted ? l.pieces : l.times).map((p) => {
-        const [b, e, ...open] = R(p);
-        if (!S.weighted) return [b, e, ...open];
-        return open.length ? [b, e, p.w0, p.w1, ...open] : p.w0 === p.w1 ? [b, e, p.w0] : [b, e, p.w0, p.w1];
-      }),
+      times: S.weighted ? l.pieces.map(weigh) : l.times.map(R),
     })),
   };
 }

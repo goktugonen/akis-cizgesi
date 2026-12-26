@@ -43,12 +43,13 @@ Veri tarayıcıda işlenir ve bilgisayarınızdan çıkmaz.
 |---|---|
 | **Akış** | Akışın çizimi, zamanda oynatma, seçilen andaki ağ |
 | **Ölçüler** | Boyut, yoğunluk, derece, kümelenme ve geçişlilik; akış, zaman, düğüm ve bağlantı düzeyinde |
-| **Yapı** | En büyük klikler, bağlı bileşenler, k-çekirdekler |
-| **Yollar** | Öncü, en kısa ve en hızlı yollar; uzaklık, gecikme, yakınlık ve aradalık |
+| **Yapı** | En büyük klikler, bağlı bileşenler, k-çekirdekler ve k-kabuklar |
+| **Yollar** | Öncü, en kısa ve en hızlı yollar ile yol ağaçları; uzaklık, gecikme, yakınlık ve aradalık |
 | **Kümeler** | Zamana bağlı kümeler, küme içi ve kümeler arası yoğunluk |
 | **Dönüştür** | Alt akış, izdüşüm, çizgi akışı, bölüm akışı, Δ çözümlemesi, birleşim, kesişim |
 
-- **Ağırlıklı, iki parçalı ve yönlü** akışların kendi ölçüleri vardır.
+- **Yönlü ya da yönsüz, ağırlıklı ya da ağırlıksız, zamanlı ya da zamansız, tek modlu ya da iki parçalı:** bütün birleşimler açılır ve her türün kendi ölçüleri vardır.
+- **İzdüşüm düğmeleri** iki parçalı ağı 15 ağırlık seçeneğiyle [tek modlu ağa](#tek-modlu-ağa-izdüşüm) çevirir.
 - **Her dönüşüm yeni bir akış verir**; bütün ölçüler onun üzerinde de çalışır.
 - **Dışa aktarma:** tablolar CSV, çizimler SVG, akış JSON olarak iner.
 - **Arayüz** Türkçe ve İngilizcedir; açık ve koyu görünümü vardır, telefonda da çalışır.
@@ -91,15 +92,31 @@ Yöntemin özü budur: durağan ağda *saydığınız* her şeyi burada *süresi
 
 Bir satır, bir ilişkinin bir dönemidir. En kolay yol [Excel şablonunu](sablonlar/sablon.xlsx) indirip örnek satırların yerine kendi verinizi yazmaktır. Araç `.xlsx`, `.csv`, `.tsv` ve `.json` dosyalarını doğrudan açar; Excel'den kopyalanan hücreler **Tablo yapıştır** ile de alınır.
 
+### Tablo türleri
+
+Her tablonun kısa bir kodu vardır. Yalnız bir bağlantı tablosu zorunludur; ötekiler gerektiğinde eklenir.
+
+| Kod | Tablo | Sütunlar |
+|---|---|---|
+| **NT** | NodeTable: düğümler | `id` |
+| **ET** | EdgeTable: bağlantılar | `kaynak`, `hedef` |
+| **TT** | TimeTable: gözlem aralığı ya da adlı dönemler | `baslangic`, `bitis` |
+| **WT** | WeightTable: ayrı tutulan ağırlıklar | `kaynak`, `hedef`, `agirlik` |
+| **TNT**, **TET** | Zamanlı düğüm ve bağlantı tabloları | … ve `baslangic`, `bitis` |
+| **WNT**, **WET** | Ağırlıklı düğüm ve bağlantı tabloları | … ve `agirlik` |
+| **WTNT**, **WTET** | Ağırlıklı ve zamanlı düğüm ve bağlantı tabloları | … ve `baslangic`, `bitis`, `agirlik` |
+
+Bağlantı tablosunun kodu yönlü ağda `D`, iki parçalı ağda `B` ile başlar: `BDWTET` iki parçalı, yönlü, ağırlıklı ve zamanlı bağlantı tablosudur. Dosya ya da sayfa adını kodla bitirirseniz (`satislar-WTET.csv`) tür kendiliğinden seçilir. Bütün birleşimler, kurallar ve örnek dosyalar [tablo sözlüğündedir](docs/tablo-sozlugu.md).
+
 ### Bağlantı tablosu (zorunlu)
 
 | Sütun | Tür | Zorunlu | Anlamı |
 |---|---|---|---|
 | `kaynak`, `source` | Metin | Evet | Birinci düğümün adı. İki parçalı ağda üst düğüm |
 | `hedef`, `target` | Metin | Evet | İkinci düğümün adı. İki parçalı ağda alt düğüm |
-| `baslangic`, `start` | Tarih ya da sayı | Evet* | Bağın başladığı an. Boş hücre: gözlemin başından beri |
+| `baslangic`, `start` | Tarih ya da sayı | Hayır | Bağın başladığı an. Boş hücre: gözlemin başından beri. Hiç zaman sütunu yoksa bağlar gözlemin tamamında var sayılır |
 | `bitis`, `end` | Tarih ya da sayı | Hayır | Bağın bittiği an. Boş hücre: hâlâ sürüyor. Sütun hiç yoksa bağlar anlıktır |
-| `zaman`, `time` | Tarih ya da sayı | Hayır | *Başlangıç yerine: anlık olaylar için tek zaman sütunu |
+| `zaman`, `time` | Tarih ya da sayı | Hayır | Başlangıç yerine: anlık olaylar için tek zaman sütunu |
 | `agirlik`, `weight` | Sayı | Hayır | Bağın gücü, sıklığı ya da tutarı |
 
 Sütun sırası önemli değildir. Adları farklıysa içe aktarma ekranında elle eşleştirirsiniz. Excel'de tablo şöyle görünür:
@@ -128,6 +145,7 @@ Düğümler gözlemin tamamında mevcut değilse (sonradan katılan, ayrılan) y
 |---|---|---|
 | `id` | Metin | Düğümün bağlantı tablosundaki adı, birebir aynı yazımla |
 | `baslangic`, `bitis` | Tarih ya da sayı | Düğümün ağda mevcut olduğu aralık. İki ayrı dönem için iki satır |
+| `agirlik` | Sayı | Düğümün o aralıktaki ağırlığı: büyüklük, bütçe, kıdem |
 | `taraf` | `ust` ya da `alt` | Yalnız iki parçalı ağda |
 | `grup` | Metin | Küme adı; Kümeler ekranına kendiliğinden gelir |
 
@@ -255,7 +273,10 @@ Akışın çapı en büyük sonlu uzaklıktır (*diameter*); en büyük sonlu ge
 | Güç | $`s(v)=\frac{1}{\lvert T\rvert}\sum_{u}\int_{T_{uv}}\omega(t,uv)\,dt`$ | Derecenin ağırlıklı karşılığı |
 | Derece ve güç bileşimi | $`d(v)\left(\frac{s(v)}{d(v)}\right)^{\alpha}`$ | $`\alpha=0`$ yalnız derece, $`\alpha=1`$ yalnız güçtür |
 | Ağırlıklı yoğunluk | $`\frac{\sum_{uv}\int_{T_{uv}}\omega(t,uv)\,dt}{\omega_{\max}\cdot\lvert E\rvert}`$ | Var olan bağlantılar en güçlü bağlantıya ne kadar yakın. Paydası bütün olası bağlantılar olan biçimi de verilir |
+| Komşuluğun ağırlıklı yoğunluğu | $`\frac{\sum_{uw}\int_{T_{vu}\cap T_{vw}\cap T_{uw}}\omega(t,uw)\,dt}{\omega_{\max}\sum_{uw}\lvert T_{vu}\cap T_{vw}\rvert}`$ | $`v`$ düğümünün komşuları birbirine ne kadar güçlü bağlı |
 | Ağırlıklı kümelenme | $`\frac{\sum_{\text{closed}}\int\omega_{\text{triplet}}}{\sum_{\text{all}}\int\omega_{\text{triplet}}}`$ | Üçgenleşen üçlülerin ağırlık payı. Üçlünün değeri çarpım, ortalama, geometrik ortalama, en büyük ya da en küçük olabilir; Barrat katsayısı ayrıca hesaplanır |
+| Düğüm ağırlığı | $`\omega(v)=\frac{1}{\lvert T\rvert}\int_{T_v}\omega(t,v)\,dt`$ | Düğümün kendi ağırlığının zaman ortalaması. En küçük, en büyük ve mevcutken ortalama da verilir |
+| Derece ve güç ilintisi | $`r(d,s)`$ | 1'e yakınsa çok komşulu düğümlerin toplam ağırlığı da yüksektir |
 
 **İki parçalı akış.** $`\top`$ üst, $`\bot`$ alt düğümlerdir.
 
@@ -279,9 +300,9 @@ Akışın çapı en büyük sonlu uzaklıktır (*diameter*); en büyük sonlu ge
 
 | Dönüşüm | Sonuç | Ne işe yarar |
 |---|---|---|
-| Alt akış, k-çekirdek | Seçtiğiniz düğüm ve zamanlar | Bir dönemi ya da grubu ayrı incelemek |
+| Alt akış, k-çekirdek, k-kabuk | Seçtiğiniz düğüm ve zamanlar | Bir dönemi ya da grubu ayrı incelemek |
 | Δ çözümlemesi | $`T^{\Delta}_{uv}=\{t:\ \exists t^{\prime}\in T_{uv},\ \lvert t-t^{\prime}\rvert\le\Delta/2\}`$ | Anlık olaylardan oluşan veriyi (ileti, işlem) sürekli bağa çevirmek |
-| Ağırlık eşiği | $`\omega(t,uv)\ge\tau`$ | Zayıf bağları elemek |
+| Ağırlık eşiği | $`\omega(t,uv)\ge\tau`$, $`\omega(t,v)\ge\tau`$ | Zayıf bağları ve düğümleri elemek. Eşik değiştikçe ağın nasıl dağıldığı ayrıca çizilir |
 | İzdüşüm | Aşağıdaki bölüme bakın | İki tür düğümden tek türe geçmek |
 | Çizgi akışı | Her bağlantı bir düğüm olur | Düğümler yerine ilişkileri incelemek |
 | Bölüm akışı | Her küme bir düğüm olur | Gruplar arası ilişkiyi görmek |
@@ -303,15 +324,29 @@ Akışın çapı en büyük sonlu uzaklıktır (*diameter*); en büyük sonlu ge
 
 ## Tek modlu ağa izdüşüm
 
-Kişiler ve projeler ya da yazarlar ve yayınlar gibi iki tür düğümden oluşan bir akış, **Dönüştür › Üst izdüşüm** ile tek türden düğümlerin akışına çevrilir. Sonuçta iki düğüm, ortak komşuları olduğu sürece bağlıdır ve bu bağ zamanla değişir. Bağlantı ağırlığı üç biçimde seçilir:
+Kişiler ve projeler ya da yazarlar ve yayınlar gibi iki tür düğümden oluşan bir akış, **Üst izdüşüm** ve **Alt izdüşüm** düğmeleriyle tek türden düğümlerin akışına çevrilir. Düğmeler **Akış** ve **Dönüştür** ekranlarındadır. Sonuçta iki düğüm, ortak komşuları olduğu sürece bağlıdır ve bu bağ zamanla değişir. Bağlantı ağırlığı 15 biçimde hesaplanabilir:
 
-| Ağırlık | Anlamı |
-|---|---|
-| Ağırlıksız | O anda en az bir ortak komşu var |
-| Ortak komşu sayısı | $`\omega(t,uv)=\lvert N_t(u)\cap N_t(v)\rvert`$ |
-| Jaccard katsayısı | $`\omega(t,uv)=\frac{\lvert N_t(u)\cap N_t(v)\rvert}{\lvert N_t(u)\cup N_t(v)\rvert}`$ |
+| Ağırlık | Formül | Ne zaman seçilir |
+|---|---|---|
+| Ortak komşu sayısı [2] | $`x=\lvert N_t(u)\cap N_t(v)\rvert`$ | Varsayılan. O anda paylaşılan komşu sayısı |
+| Ağırlıksız [2] | $`x\geq 1`$ | En az bir ortak komşu var |
+| Jaccard, anlık [2] | $`\frac{x}{\lvert N_t(u)\cup N_t(v)\rvert}`$ | Çok komşulu düğümlerin herkese yakın görünmesini azaltır |
+| Jaccard, bütün gözlem [2] | $`\frac{\lvert N(u)\cap N(v)\rvert}{\lvert N(u)\cup N(v)\rvert}`$ | Çift başına tek değer; zamanla değişmez |
+| Dice | $`\frac{2x}{d_u+d_v}`$ | Jaccard’a benzer, ortaklığa daha çok değer verir |
+| Kosinüs (Salton) | $`\frac{x}{\sqrt{d_u\,d_v}}`$ | Derece farkını Jaccard’dan daha az cezalandırır |
+| Örtüşme (Simpson) | $`\frac{x}{\min(d_u,d_v)}`$ | Küçük düğümün bütün komşuları ortaksa 1 |
+| Newman | $`\sum_w\frac{1}{d_w-1}`$ | Kalabalık ortak komşu az, iki kişilik olan tam sayılır |
+| Kaynak paylaşımı | $`\sum_w\frac{1}{d_w}`$ | Her ortak komşu bir birimi komşularına eşit böler |
+| Adamic-Adar | $`\sum_w\frac{1}{\ln d_w}`$ | Kalabalık ortak komşuyu daha yumuşak azaltır |
+| Ağırlık ortalaması * | $`\sum_w\frac{\omega_{uw}+\omega_{vw}}{2}`$ | İki bağın ortalama gücü |
+| Ağırlık çarpımı * | $`\sum_w\omega_{uw}\,\omega_{vw}`$ | İki bağ da güçlüyse yüksek |
+| En küçük ağırlık * | $`\sum_w\min(\omega_{uw},\omega_{vw})`$ | Zayıf bağ belirler |
+| En büyük ağırlık * | $`\sum_w\max(\omega_{uw},\omega_{vw})`$ | Güçlü bağ belirler |
+| Ağırlıklı kosinüs * | $`\frac{\sum_w\omega_{uw}\,\omega_{vw}}{\lVert\omega_u\rVert\,\lVert\omega_v\rVert}`$ | Ağırlık dağılımları ne kadar benziyor |
 
-Jaccard, çok komşulu düğümlerin herkese yakın görünmesini azaltır.
+<sub>$`w`$, $`u`$ ile $`v`$ düğümlerinin $`t`$ anındaki ortak komşusudur; $`d`$ o andaki derecedir. * yalnız ağırlıklı akışta görünür. [2] işaretli ölçüler makalededir (Jaccard orada iki düğümün benzerliğidir, bağlantı ağırlığı olarak kullanmak bu aracın eklemesidir); ötekiler ağ çözümlemesinde yaygın benzerlik ölçüleridir.</sub>
+
+İzdüşümde yoğunluk ve kümelenme yüksek çıkar, çünkü tek bir ortak komşu onu paylaşan herkesi birbirine bağlar. Bu yüzden iki parçalı ölçülerle birlikte okuyun.
 
 ## Doğrulama ve sınırlar
 
@@ -319,7 +354,9 @@ Hesaplarda zaman örneklenmez; ölçüler, hiçbir şeyin değişmediği aralık
 
 Bilinen sınırlar:
 
-- Düğüm ağırlıkları ile en kısa ve en hızlı yol ağaçları henüz yoktur.
+- Klik ve güçlü bileşen listelerinde yalnız tek bir zaman aralığı kaplayanlar vardır.
+- Bir düğüme giden bütün en hızlı yollar bazen tek bir ağaca sığmaz. Araç, ağaca giremeyen düğümlerin sayısını yazar.
+- Δ çözümlemesinde Δ bütün akış için aynıdır.
 - Aradalık büyük akışlarda yavaştır: 25 düğüm ve 200 bağlantıda yaklaşık 13 saniye sürer.
 - Makalelerdeki iki sayı kendi tanımlarıyla tam uyuşmaz. Bunlar ve yoruma açık yerlerde verilen kararlar [tanımlar](docs/tanimlar.md) belgesindedir.
 
@@ -353,6 +390,7 @@ npm run build
 
 | Belge | İçerik |
 |---|---|
+| [Tablo sözlüğü](docs/tablo-sozlugu.md) | NT, ET, TT, WT ve bütün birleşimleri |
 | [Veri biçimi](docs/veri-bicimi.md) | Excel, CSV ve JSON yapısı, zaman türleri |
 | [Tanımlar ve yorum kararları](docs/tanimlar.md) | Hesaplanan kavramlar, makalelerden ayrılan yerler |
 | [İşlev listesi](docs/api.md) | Hesap çekirdeğinin arabirimi |

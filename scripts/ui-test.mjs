@@ -1,5 +1,5 @@
 // Derlenmiş index.html'i gerçek tarayıcıda baştan sona dener.
-// CHROMIUM=/yol/chrome npm run test:ui   (SHOTS=klasör verilirse ekran görüntüsü alır)
+// CHROMIUM=/yol/chrome npm run test:ui   (SHOTS=klasör verilirse ekran görüntüsü alır; bölüm adı verilirse yalnız o koşar)
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ const parts = {
   await tab(p, 'Ölçüler'); await seg(p, 'Akış'); await idle(p);
   assert.match(await p.locator('.tile:has-text("Düğüm sayısı")').innerText(), /2,6/);
   await p.click('.tile:has-text("Düğüm sayısı")'); await p.waitForSelector('.sheet'); await p.keyboard.press('Escape'); await p.waitForSelector('.scrim', { state: 'detached' });
-  await tab(p, 'Yollar'); await seg(p, 'Merkezilik'); await p.click('.ask button'); await noError(p, 'arasındalık'); await p.waitForSelector('th:has-text("B(v)/|T|²")');
+  await tab(p, 'Yollar'); await seg(p, 'Merkezilik'); await p.locator('.ask button').nth(1).click(); await noError(p, 'aradalık'); await p.waitForSelector('th:has-text("B(v)/|T|²")');
 
   // Küme oluşturma
   await tab(p, 'Kümeler');
@@ -51,21 +51,21 @@ const parts = {
   await p.setInputFiles('input[type=file]', { name: 'liste.csv', mimeType: 'text/csv', buffer: readFileSync(new URL('../examples/kurgusal-kisi-proje.csv', import.meta.url)) });
   await p.waitForSelector('.sheet'); assert.ok(await p.locator('.sheet .switch input >> nth=0').isChecked(), 'iki parçalı tanınmadı'); await snap(p, 'ice-aktar');
   await p.click('.sheet button:has-text("Aktar")'); await p.waitForSelector('.stream canvas'); await noError(p, 'aktarma'); await tour(p, 'kisi');
-  await p.click('.row:has-text("Üst izdüşüm")'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.layers select'); await p.waitForSelector('.scrim', { state: 'detached' }); await p.waitForSelector('.stream canvas'); await noError(p, 'izdüşüm'); await tour(p, 'izdusum');
+  await p.click('.row:has-text("Üst izdüşüm")'); assert.equal(await p.locator('.sheet input[type=radio]').count(), 10, 'ağırlıksız izdüşüm seçenekleri'); await snap(p, 'izdusum-secenek'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.layers select'); await p.waitForSelector('.scrim', { state: 'detached' }); await p.waitForSelector('.stream canvas'); await noError(p, 'izdüşüm'); await tour(p, 'izdusum');
   await p.click('.row:has-text("Alt akış")'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await noError(p, 'alt akış');
   await tab(p, 'Dönüştür'); await p.click('.row:has-text("Ağırlık eşiği")'); await p.fill('.sheet input', '3'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await noError(p, 'eşik');
 
  },
  async digerleri() {
   const p = await open();
-  for (const x of ['Okulda temas', 'Yönlü örnek', 'Ağırlıklı örnek', 'İki parçalı örnek']) { await example(p, x); await tour(p, x.split(' ')[0]); }
-  await tab(p, 'Dönüştür'); await p.click('.row:has-text("Çizgi akışı")'); await p.waitForSelector('.layers select'); await noError(p, 'çizgi');
+  for (const x of ['Okulda temas', 'Yönlü örnek', 'Ağırlıklı örnek', 'İki parçalı örnek', 'Üç tablolu']) { await example(p, x); await tour(p, x.split(' ')[0]); }
+  await example(p, 'İki parçalı örnek'); await tab(p, 'Dönüştür'); await p.click('.row:has-text("Çizgi akışı")'); await p.waitForSelector('.layers select'); await noError(p, 'çizgi');
   await tab(p, 'Dönüştür'); await p.click('.row:has-text("Δ çözümlemesi")'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await noError(p, 'delta');
 
   // Excel şablonu: indir, geri yükle; sayfalar adlarından tanınmalı
   await tab(p, 'Veri'); const [down] = await Promise.all([p.waitForEvent('download'), p.click('.row:has-text("Excel şablonunu indir")')]);
   await p.setInputFiles('input[type=file]', { name: 'sablon.xlsx', mimeType: 'application/octet-stream', buffer: readFileSync(await down.path()) });
-  await p.waitForSelector('.sheet:has-text("düğüm tablosu: Düğümler")'); await snap(p, 'excel'); await p.click('.sheet button:has-text("Aktar")'); await p.waitForSelector('.scrim', { state: 'detached' }); await p.waitForSelector('.stream canvas'); await noError(p, 'excel');
+  await p.waitForSelector('.sheet .group:has-text("Düğümler") [data-code]:has-text("TNT")'); await snap(p, 'excel'); await p.click('.sheet button:has-text("Aktar")'); await p.waitForSelector('.scrim', { state: 'detached' }); await p.waitForSelector('.stream canvas'); await noError(p, 'excel');
 
   // Bozuk dosya anlaşılır hata vermeli
   await tab(p, 'Veri'); await p.setInputFiles('input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
@@ -77,13 +77,35 @@ const parts = {
   await tab(p, 'Data'); await p.setInputFiles('input[type=file]', { name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('source,target,start,end\na,b,5,2\n') }); await p.click('.sheet button:has-text("Import")'); await p.waitForSelector('.sheet .error:has-text("end is before start")');
 
  },
+ async tablolar() {
+  const p = await open(), up = (names) => p.setInputFiles('input[type=file]', names.map((n) => ({ name: `${n}.csv`, mimeType: 'text/csv', buffer: readFileSync(new URL(`../examples/tablolar/${n}.csv`, import.meta.url)) })));
+  const load = async (names, bipartite, directed) => {
+    await tab(p, 'Veri'); await up(names); await p.waitForSelector('.sheet .kind-line');
+    for (const [i, v] of [bipartite, directed].entries()) { const x = p.locator('.sheet .switch input').nth(i); if (await x.isChecked() !== v) await p.locator('.sheet .switch').nth(i).click(); }
+    if (names.length > 2) await snap(p, 'coklu-tablo');
+    await p.click('.sheet button:has-text("Aktar")'); await p.waitForSelector('.scrim', { state: 'detached' }); await p.waitForSelector('.stream canvas'); await noError(p, names.join('+'));
+    await tab(p, 'Veri'); return p.locator('.row:has-text("Tablo türleri")').innerText();
+  };
+  // Bağlantı tablosunun bütün türleri: zaman, ağırlık, yön, taraf
+  for (const t of ['ET', 'WET', 'TET', 'WTET']) for (const b of [false, true]) for (const d of [false, true]) assert.ok((await load([t], b, d)).includes(`${b ? 'B' : ''}${d ? 'D' : ''}${t} +`), `${t} ${b} ${d}`);
+  assert.match(await load(['WTET', 'WTNT', 'TT'], true, false), /BWTET \+ WTNT \+ TT/);
+  await p.click('.row:has-text("Tablo sözlüğü")'); await p.waitForSelector('.sheet:has-text("BDWTET")'); await snap(p, 'sozluk'); await p.keyboard.press('Escape'); await p.waitForSelector('.scrim', { state: 'detached' });
+  await tab(p, 'Akış'); await tour(p, 'dugum');
+  const side = async (k) => { await tab(p, 'Dönüştür'); await p.click('.row:has-text("Üst izdüşüm")'); await p.check(`.sheet input[value="${k}"]`); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await p.waitForSelector('.stream canvas'); await noError(p, `izdüşüm ${k}`); };
+  await tab(p, 'Dönüştür'); await p.click('.row:has-text("Üst izdüşüm")'); const all = await p.locator('.sheet input[type=radio]').evaluateAll((x) => x.map((i) => i.value)); assert.equal(all.length, 15); await p.keyboard.press('Escape'); await p.waitForSelector('.scrim', { state: 'detached' });
+  for (const k of all) { await side(k); await p.locator('.layers select').selectOption('0'); }
+  await tab(p, 'Yollar'); await seg(p, 'Erişim'); for (const k of ['En kısa', 'En hızlı', 'Öncü']) { await p.click(`.later .segmented button:has-text("${k}")`); await noError(p, `ağaç ${k}`); }
+  await p.click('button:has-text("akış olarak aç")'); await p.waitForSelector('.stream canvas'); await noError(p, 'ağaç akışı'); await p.locator('.layers select').selectOption('0');
+  await tab(p, 'Yollar'); await seg(p, 'Merkezilik'); await p.click('.card:has-text("Bir anın aradalığı") .ask button'); await noError(p, 'anın aradalığı');
+  await tab(p, 'Dönüştür'); await p.click('.row:has-text("Ağırlık eşiği")'); await p.fill('.sheet input >> nth=1', '2'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await noError(p, 'düğüm eşiği');
+ },
  async telefon() {
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await snap(m, 'tel-acilis'); await example(m, 'Kişiler'); await tour(m, 'tel');
  },
 };
 try {
-  await Promise.all(Object.values(parts).map((f) => f()));
+  await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map((k) => parts[k]()));
   assert.deepEqual(errors, []);
   console.log('Arayüz denemesi geçti.');
 } catch (e) { console.error(e.message, errors); process.exitCode = 1; } finally { await browser.close(); }

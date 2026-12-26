@@ -35,8 +35,8 @@ Aşağıda `S` akış, `C` küme, `t` zaman, `u v w` düğüm kimliği (dizgi) d
 | `clusterDegrees(S,C)` | `{internal,external,avg,nodes:Map(id→{int,ext})}` = d(C), d̄(C), d_C, d_C(v), d̄_C(v) |
 | `familyDensities(S,{A:C1,B:C2})` | `{intra, inter}` |
 | `externalDensity(S,C)` | sayı |
-| `quotientStream(S,F)`, `lineStream(S)`, `reachabilityStream(S)`, `deltaStream(S,D,{weighted})`, `thresholdStream(S,tau)`, `undirectedView(S)` | akış (çizgi akışında düğüm kimliği `u–v`) |
-| `coreNumbers(S)` | `[{id, core, b, e}]`; `kCore(S,k)` küme döndürür |
+| `quotientStream(S,F)`, `lineStream(S)`, `reachabilityStream(S)`, `deltaStream(S,D,{weighted})`, `thresholdStream(S,tau,{nodeTau})`, `undirectedView(S)` | akış (çizgi akışında düğüm kimliği `u–v`) |
+| `coreNumbers(S)` | `[{id, core, b, e}]`; `kCore(S,k)` ve `kShell(S,k)` küme döndürür |
 | `weakComponents(S)` | küme listesi |
 | `strongComponents(S)` | `[{nodes,b,e,openLeft,openRight}]` |
 | `isWeaklyConnected(S)`, `isStronglyConnected(S)` | mantıksal |
@@ -48,11 +48,18 @@ Aşağıda `S` akış, `C` küme, `t` zaman, `u v w` düğüm kimliği (dizgi) d
 | `weightedMetrics(S)` | `{wMin,wMax,wMean,densityMaxPresent,densityMaxPossible,densityCertainty,tr:{product,mean,geometric,max,min}}` |
 | `weightedNode(S)` | `Map(id → {strength, ccBarrat, cc:{product,mean,geometric,max,min}})` |
 | `bipartiteMetrics(S)` | `{nTop,nBottom,dTop,dBottom,density,tr}`; `bipartiteTr5(S)` sayı |
-| `projection(S,'top'\|'bottom',{weighted})` | akış; `weighted`: `false`, `true` (ortak komşu sayısı) ya da `'jaccard'` (anlık Jaccard) |
 | `jaccardPairs(S,'top'\|'bottom')` | `[{u,v,jaccard,common}]` |
 | `jaccard(S,u,v)`, `jaccardAt(S,t,u,v)`, `bipartiteNode(S)` | sayı; `Map(id → {ccJaccard, redundancy})`; `ccStar(S)` `Map(id → sayı)` |
 | `directedMetrics(S)` | `{density, loops, symmetric, trCyclic, trTransitive}` |
 | `directedNode(S)` | `Map(id → {dOut,dIn,sOut,sIn,ccOut,ccIn,ccCyclic,ccTransitive})` |
 | `inducedGraph(S)` | `{nodes:[{id,weight,presence}], links:[{u,v,weight,presence}]}` |
+| `projection(S,side,{weighted})` | akış; `side` `'top'` ya da `'bottom'`, `weighted` `PROJECTION_WEIGHTS` listesinden biri |
+| `pathTree(S,[α,u],kind)` | `{stream, reached, covered}`; `kind` `'foremost'`, `'shortest'` ya da `'fastest'` |
+| `isTree(S,[α,u])` | mantıksal |
+| `nodeWeightMetrics(S)` | `{wMin,wMax,wMean,node:Map(id → {mean,meanPresent,wMin,wMax})}` |
+| `weightedSeries(S)` | `[{b,e,strength,weight,tr,nodeWeight}]` |
+| `thresholdCurve(S)` | `[{tau,m,density,degree,tr,pairs}]` |
+
+Tablo okuma işlevleri `src/core/io.js` dosyasındadır: `classify(tables)` türleri ve sütunları bulur, `tablesToSpec(tables, {bipartite,directed,discrete,T})` akış tanımını verir, `specToCSV(spec)` tabloları ve kodlarını geri yazar.
 
 Yönlü akışta yön kullanmayan ölçüler yönsüz görünüm üzerinden hesaplanır; yollar okları izler. Paydası sıfır olan oranlar makaledeki gibi 0'dır.

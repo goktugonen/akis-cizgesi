@@ -1,6 +1,6 @@
 import { meet, unite, measure, cmp } from './time.js';
 import { sweep } from './sweep.js';
-import { undirectedView, linkTimes, linkOf } from './stream.js';
+import { undirectedView, linkTimes, linkOf, nodePieces } from './stream.js';
 import { has, find, weightAt } from './time.js';
 
 export const div = (a, b) => (b ? a / b : 0);
@@ -107,6 +107,7 @@ export function instant(S0, t) {
     const p = find(l.pieces, t);
     if (p) links.push({ u: l.u, v: l.v, weight: weightAt(p, t, S.discrete) });
   }
+  const nodeWeight = new Map(nodes.map((v) => [v, weightAt(find(nodePieces(S0, v), t), t, S.discrete)]));
   let m = 0;
   for (const l of S.links) if (has(l.times, t)) { m++; adj.get(l.u).set(l.v, 1); adj.get(l.v).set(l.u, 1); }
   const k = nodes.length, degree = new Map(), ccv = new Map();
@@ -118,7 +119,7 @@ export function instant(S0, t) {
   }
   return {
     nodes, links, k: div(k, nV), l: div(2 * m, nV * (nV - 1)), d: div(2 * m, nV), dExp: div(2 * m, k), density: div(2 * m, k * (k - 1)),
-    cc: div(tri, wedge), ccMeanPresent: div(cs, k), ccMeanAll: div(cs, nV), degree, ccv,
+    cc: div(tri, wedge), ccMeanPresent: div(cs, k), ccMeanAll: div(cs, nV), degree, ccv, nodeWeight,
   };
 }
 
@@ -129,12 +130,16 @@ export function neighborhood(S0, v) {
   return out;
 }
 
+/** ∫ω dt; ayrık zamanda anlar üzerinden toplam. */
+export const weightIntegral = (ps) => ps.reduce((s, p) => s + ((p.w0 + p.w1) / 2) * (p.e - p.b), 0);
+
+/** G(S): ω(v) ve ω(uv), ağırlıkların |T| üzerinden ortalamasıdır; en küçük ve en büyük değerleriyle. */
 export function inducedGraph(S) {
-  const T = measure(S.T);
-  const avg = (ps) => ps.reduce((s, p) => s + ((p.w0 + p.w1) / 2) * (p.e - p.b), 0) / (T || 1);
+  const T = measure(S.T) || 1;
+  const w = (ps) => ({ weight: weightIntegral(ps) / T, wMin: Math.min(...ps.map((p) => Math.min(p.w0, p.w1))), wMax: Math.max(...ps.map((p) => Math.max(p.w0, p.w1))) });
   return {
-    nodes: S.V.filter((v) => S.times.get(v).length).map((id) => ({ id, presence: measure(S.times.get(id)), weight: div(measure(S.times.get(id)), T) })),
-    links: S.links.map((l) => ({ u: l.u, v: l.v, presence: measure(l.times), weight: avg(l.pieces) })),
+    nodes: S.V.filter((v) => S.times.get(v).length).map((id) => ({ id, presence: measure(S.times.get(id)), ...w(nodePieces(S, id)) })),
+    links: S.links.map((l) => ({ u: l.u, v: l.v, presence: measure(l.times), ...w(l.pieces) })),
   };
 }
 export { linkOf };

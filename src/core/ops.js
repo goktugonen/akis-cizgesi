@@ -8,6 +8,8 @@ export const OPS = {
   overview: (S) => ({
     metrics: C.metrics(S), nodes: C.nodeMetrics(S), series: C.timeSeries(S),
     weighted: S.weighted ? { m: C.weightedMetrics(S), n: C.weightedNode(S) } : null,
+    nodeWeight: S.nodeWeighted ? C.nodeWeightMetrics(S) : null,
+    weightSeries: S.weighted || S.nodeWeighted ? C.weightedSeries(S) : null,
     bipartite: S.bipartite ? { m: C.bipartiteMetrics(S) } : null,
     directed: S.directed ? { m: C.directedMetrics(S), n: C.directedNode(S) } : null,
     links: C.inducedGraph(S).links.map((l) => ({ ...l, ...opt(() => C.pairMetrics(S, l.u, l.v)) })),
@@ -22,7 +24,9 @@ export const OPS = {
   connected: (S) => ({ weak: C.isWeaklyConnected(S), strong: C.isStronglyConnected(S) }),
   cores: (S) => C.coreNumbers(S),
   paths: (S, p, { from, to, gamma, nodeDelay }) => Object.fromEntries(['foremostPath', 'shortestPath', 'fastestPath', 'shortestFastestPath', 'fastestShortestPath'].map((k) => [k, C[k](S, from, to, { gamma, nodeDelay })])),
-  reachable: (S, p, { from }) => ({ cluster: C.reachable(S, from), tree: C.toSpec(C.cascade(S, from)) }),
+  reachable: (S, p, { from, kind }) => { const { stream, reached, covered } = C.pathTree(S, from, kind); return { cluster: C.reachable(S, from), tree: C.toSpec(stream), reached, covered, isTree: C.isTree(S, from) }; },
+  thresholdCurve: (S) => C.thresholdCurve(S),
+  betweennessAt: (S, p, { t }) => { const of = createBetweenness(S, [Object.fromEntries(S.V.map((v) => [v, [[t, t]]]))], { onProgress: p }).of, live = C.instant(S, t).nodes; return { node: live.map((v) => [v, of({ [v]: [[t, t]] })]), time: of(Object.fromEntries(live.map((v) => [v, [[t, t]]]))) }; },
   summary: (S, p) => pathSummary(S, p),
   closeness: (S, p, { t, cost, gamma }) => new Map(S.V.map((v) => [v, C.closeness(S, v, t, { cost, gamma })])),
   betweenness: (S, p) => { const all = betweennessAll(S, { onProgress: p }); return all; },
@@ -35,9 +39,9 @@ export const OPS = {
   }),
   transform: (S, p, { kind, args = {}, other }) => {
     const T = {
-      sub: () => C.subStream(S, args), delta: () => C.deltaStream(S, args.delta, { weighted: args.weighted }), threshold: () => C.thresholdStream(S, args.tau),
+      sub: () => C.subStream(S, args), delta: () => C.deltaStream(S, args.delta, { weighted: args.weighted }), threshold: () => C.thresholdStream(S, args.tau, args),
       line: () => C.lineStream(S), reach: () => C.reachabilityStream(S), undirected: () => C.undirectedView(S), top: () => C.projection(S, 'top', args), bottom: () => C.projection(S, 'bottom', args),
-      quotient: () => C.quotientStream(S, args.family), core: () => C.subStream(S, { cluster: C.kCore(S, args.k) }),
+      quotient: () => C.quotientStream(S, args.family), core: () => C.subStream(S, { cluster: C.kCore(S, args.k) }), shell: () => C.subStream(S, { cluster: C.kShell(S, args.k) }),
       union: () => C.union(S, C.createStream(other)), intersect: () => C.intersect(S, C.createStream(other)),
     };
     return C.toSpec(T[kind]());

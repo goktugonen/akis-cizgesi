@@ -1,6 +1,6 @@
 # Veri biçimi
 
-Veri tarayıcıda okunur ve bilgisayardan çıkmaz.
+Veri tarayıcıda okunur ve bilgisayardan çıkmaz. Tablo türleri, kodları (NT, ET, TT, WT …) ve birleşimleri [tablo sözlüğünde](tablo-sozlugu.md) anlatılır; bu belge sütunların ve dosyaların ayrıntısıdır.
 
 ## Bağlantı tablosu (zorunlu)
 
@@ -18,7 +18,7 @@ Bora,Proje 1,2020-05-04,2021-06-30
 | İkinci düğüm | `hedef`, `target`, `v` | İki parçalı veride alt düğüm (⊥) |
 | Başlangıç | `baslangic`, `start`, `ilk_tarih` | Boşsa gözlemin başı |
 | Bitiş | `bitis`, `end`, `son_tarih` | Boşsa gözlemin sonu |
-| Tek an | `t`, `time`, `zaman` | Başlangıç ve bitiş yoksa; istenirse sabit süre verilir |
+| Tek an | `t`, `time`, `zaman` | Başlangıç ve bitiş yoksa. Hiç zaman sütunu yoksa bağlantı gözlemin tamamında var sayılır |
 | Ağırlık | `agirlik`, `weight`, `w` | İsteğe bağlı |
 
 Sütunlar tanınmazsa ya da yanlış eşleşirse içe aktarma ekranında elle seçilir. Zaman sayı ya da tarih olabilir. Tarihler 1 Ocak 1970'ten bu yana geçen güne çevrilir, bu yüzden süreler gün cinsindendir.
@@ -27,15 +27,15 @@ Sütunlar tanınmazsa ya da yanlış eşleşirse içe aktarma ekranında elle se
 
 ## Excel
 
-[`sablon.xlsx`](../sablonlar/sablon.xlsx) hazır başlangıç noktasıdır. `Bağlantılar` (ya da `Links`) adlı sayfa bağlantı tablosu, `Düğümler` (ya da `Nodes`) adlı sayfa düğüm tablosu olarak alınır. Bu adlar yoksa araç sayfaları sütunlarına bakarak ayırır. Tarih biçimli hücreler tarih, formüllü hücreler son hesaplanan değerleriyle okunur; gizli sayfalar atlanır. Excel 1900'den önceki günleri tarih olarak tutamaz; onları `1890-05-01` gibi metin yazın.
+[`sablon.xlsx`](../sablonlar/sablon.xlsx) hazır başlangıç noktasıdır. `Bağlantılar` (ya da `Links`) adlı sayfa bağlantı tablosu, `Düğümler` (ya da `Nodes`) adlı sayfa düğüm tablosu olarak alınır. `Zaman` ya da `TT` zaman, `Ağırlıklar` ya da `WT` ağırlık tablosudur. Bu adlar yoksa araç sayfaları sütunlarına bakarak ayırır. Tarih biçimli hücreler tarih, formüllü hücreler son hesaplanan değerleriyle okunur; gizli sayfalar atlanır. Excel 1900'den önceki günleri tarih olarak tutamaz; onları `1890-05-01` gibi metin yazın.
 
 ## Düğüm tablosu (isteğe bağlı)
 
-Düğümlerin hangi zamanlarda mevcut olduğunu ve grubunu verir. Verilmezse her düğüm bütün gözlem boyunca mevcut sayılır.
+Düğümlerin hangi zamanlarda mevcut olduğunu, ağırlığını, tarafını ve grubunu verir. Verilmezse her düğüm bütün gözlem boyunca mevcut sayılır.
 
 ```csv
-id,start,end,group
-Aylin,2020-01-01,,A
+id,start,end,weight,group
+Aylin,2020-01-01,,3,A
 ```
 
 Bağlantılar iki ucunun da mevcut olduğu zamana kırpılır.
@@ -55,4 +55,4 @@ Bağlantılar iki ucunun da mevcut olduğu zamana kırpılır.
 }
 ```
 
-`discrete`, `directed`, `bipartite` ve `weighted` alanları `true` olabilir. Ağırlıklı bağlantıda aralık `[b, e, w]` ya da doğrusal değişen ağırlık için `[b, e, w0, w1]` yazılır. Örnekler [`examples/`](../examples) klasöründedir.
+`discrete`, `directed`, `bipartite` ve `weighted` alanları `true` olabilir. Ağırlıklı bağlantıda aralık `[b, e, w]` ya da doğrusal değişen ağırlık için `[b, e, w0, w1]` yazılır. Düğüm ağırlıkları `nodeWeighted: true` ile aynı biçimde düğümün `times` alanındadır. Örnekler [`examples/`](../examples) klasöründedir.

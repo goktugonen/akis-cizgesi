@@ -1,7 +1,7 @@
 import { cmp, meet, unite, minus, measure, toRaw, clipPieces, sumPieces, makeIv } from './time.js';
 import { sweep } from './sweep.js';
 import { basics, div } from './basic.js';
-import { cluster, induce, like, undirectedView, mutualView, rawCluster, unweightedPieces } from './stream.js';
+import { cluster, induce, like, undirectedView, mutualView, rawCluster, unweightedPieces, nodePieces } from './stream.js';
 
 export const density = (S) => { const B = basics(S); return div(B.E, B.pairs); };
 
@@ -168,9 +168,10 @@ export function quotientStream(S0, F) {
     for (const l of S.links) for (const [x, y] of [[l.u, l.v], [l.v, l.u]]) if (Cs[i].has(x) && Cs[j].has(y)) ts.push(...meet(l.times, meet(Cs[i].get(x), Cs[j].get(y))));
     if (ts.length) { const u = unite(ts); links.push({ u: names[i], v: names[j], times: u, pieces: unweightedPieces(u) }); }
   }
-  return like(S, { V: names, times: new Map(names.map((k, i) => [k, unite([...Cs[i].values()].flat())])), links, weighted: false, bipartite: false, side: new Map(), label: new Map(), group: new Map() });
+  return like(S, { V: names, times: new Map(names.map((k, i) => [k, unite([...Cs[i].values()].flat())])), links, weighted: false, nodeWeighted: false, bipartite: false, side: new Map(), label: new Map(), group: new Map() });
 }
 
+/** Çizgi akışı. Ağırlıklı akışta düğüm ağırlığı, karşılık geldiği bağlantının ağırlığıdır. */
 export function lineStream(S0) {
   const S = undirectedView(S0), id = (l) => `${l.u}–${l.v}`;
   const at = new Map(S.V.map((v) => [v, []]));
@@ -181,7 +182,7 @@ export function lineStream(S0) {
     const ts = meet(Ls[i].times, Ls[j].times);
     if (ts.length) links.push({ u: id(Ls[i]), v: id(Ls[j]), times: ts, pieces: unweightedPieces(ts) });
   }
-  return like(S, { V: S.links.map(id), times: new Map(S.links.map((l) => [id(l), l.times])), links, weighted: false, bipartite: false, side: new Map(), label: new Map(), group: new Map() });
+  return like(S, { V: S.links.map(id), times: new Map(S.links.map((l) => [id(l), l.times])), links, weighted: false, nodeWeighted: S.weighted, nodePieces: S.weighted ? new Map(S.links.map((l) => [id(l), l.pieces])) : null, bipartite: false, side: new Map(), label: new Map(), group: new Map() });
 }
 
 // ── Çekirdekler ───────────────────────────────────────────────────────────
@@ -221,11 +222,14 @@ export function coreNumbers(S) {
   }
   return out;
 }
-export function kCore(S, k) {
+function coreCluster(S, keep) {
   const C = new Map();
-  for (const [id, ivs] of coreIntervals(S)) { const u = unite(ivs.filter((x) => x.core >= k)); if (u.length) C.set(id, u); }
+  for (const [id, ivs] of coreIntervals(S)) { const u = unite(ivs.filter((x) => keep(x.core))); if (u.length) C.set(id, u); }
   return rawCluster(S, C);
 }
+export const kCore = (S, k) => coreCluster(S, (c) => c >= k);
+/** k-kabuk: C_k \ C_{k+1} */
+export const kShell = (S, k) => coreCluster(S, (c) => c === k);
 
 // ── Bağlılık ──────────────────────────────────────────────────────────────
 
@@ -319,18 +323,28 @@ export function deltaStream(S, D, { weighted = false } = {}) {
   };
   return like(S, {
     T, weighted, times: new Map([...S.times].map(([v, ts]) => [v, grow(ts)])),
+    nodeWeighted: weighted, nodePieces: weighted ? new Map([...S.times].map(([v, ts]) => [v, trap(ts)])) : null,
     links: S.links.map((l) => { const ts = grow(l.times); return { u: l.u, v: l.v, times: ts, pieces: weighted ? trap(l.times) : unweightedPieces(ts) }; }),
   });
 }
 
-/** S_τ: ağırlığı τ ve üstü olan bağlantı anları. Düğümler ağırlıksız sayılır. */
-export function thresholdStream(S, tau) {
-  const keep = (p) => {
-    if (p.w0 >= tau && p.w1 >= tau) return { ...p };
-    if (p.w0 < tau && p.w1 < tau) return null;
-    const e = S.discrete ? p.e - 1 : p.e, x = p.b + ((tau - p.w0) / (p.w1 - p.w0)) * (e - p.b);
-    if (S.discrete) return p.w0 < tau ? { ...p, b: Math.ceil(x - 1e-9) } : { ...p, e: Math.floor(x + 1e-9) + 1 };
-    return p.w0 < tau ? { ...p, b: x, bs: 0 } : { ...p, e: x, es: 1 };
-  };
-  return like(S, { weighted: false, links: S.links.map((l) => { const ts = unite(l.pieces.map(keep).filter(Boolean)); return { u: l.u, v: l.v, times: ts, pieces: unweightedPieces(ts) }; }) });
+/**
+ * S_τ: ağırlığı τ ve üstü olan bağlantı anları. nodeTau verilirse düğümler de ω(t,v) ≥ nodeTau
+ * koşuluyla süzülür ve bağlantılar kalan düğüm zamanlarına kırpılır. tau null ise bağlantılar süzülmez.
+ */
+export function thresholdStream(S, tau, { nodeTau = null } = {}) {
+  const above = (ps, x) => (x === null || x === undefined ? unite(ps) : unite(ps.map((p) => cutAt(S, p, x)).filter(Boolean)));
+  const times = nodeTau === null ? S.times : new Map(S.V.map((v) => [v, above(nodePieces(S, v), nodeTau)]));
+  return like(S, {
+    weighted: false, nodeWeighted: false, times,
+    links: S.links.map((l) => { const ts = meet(above(l.pieces, tau), meet(times.get(l.u), times.get(l.v))); return { u: l.u, v: l.v, times: ts, pieces: unweightedPieces(ts) }; }),
+  });
+}
+/** Parçanın ağırlığı τ ve üstü olan kısmı. */
+function cutAt(S, p, tau) {
+  if (p.w0 >= tau && p.w1 >= tau) return { ...p };
+  if (p.w0 < tau && p.w1 < tau) return null;
+  const e = S.discrete ? p.e - 1 : p.e, x = p.b + ((tau - p.w0) / (p.w1 - p.w0)) * (e - p.b);
+  if (S.discrete) return p.w0 < tau ? { ...p, b: Math.ceil(x - 1e-9) } : { ...p, e: Math.floor(x + 1e-9) + 1 };
+  return p.w0 < tau ? { ...p, b: x, bs: 0 } : { ...p, e: x, es: 1 };
 }

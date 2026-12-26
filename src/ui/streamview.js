@@ -62,9 +62,12 @@ export class StreamView {
     const X = (t) => Math.max(this.gut - 4, Math.min(right + 4, this.x(t)));
     const span = (iv, pad = 0) => { let a = this.x(iv.b), b = this.x(last(iv, d)); if (b < this.gut || a > right) return null; a = Math.max(this.gut, a - pad); b = Math.min(right, b + pad); return [a, b]; };
     this.marks.forEach((m) => { for (const [v, ivs] of Object.entries(m.cluster)) { if (!this.row.has(v) || !vis(this.y(v))) continue; for (const [b, e] of ivs) { const s = span({ b, e: d ? e + 1 : e }, 3); if (s) g.rect(s[0], this.y(v) - this.rowH * 0.32, Math.max(5, s[1] - s[0]), this.rowH * 0.64, m.color, 0.26); } } });
+    // Düğüm ağırlığı, satırın arkasında ağırlıkla orantılı kalınlıkta soluk bir şerittir.
+    const nm = S.nodeWeighted ? Math.max(1e-9, ...[...S.nodePieces.values()].flat().slice(0, 50000).map((p) => Math.max(p.w0, p.w1))) : 0;
     for (const v of this.V) {
       const y = this.y(v);
       if (!vis(y)) continue;
+      if (nm) for (const p of S.nodePieces.get(v)) { const s = span(p), k = (w) => Math.max(0, w / nm) * this.rowH * 0.6; if (s) g.wedge(s[0], s[1], y, k(p.w0), k(p.w1), C.dim, 0.22); }
       if (S.bipartite && this.row.get(v) && S.side.get(v) !== S.side.get(this.V[this.row.get(v) - 1])) g.line(0, y - this.rowH / 2, this.w, y - this.rowH / 2, C.line, 1);
       for (const iv of S.times.get(v)) { const s = span(iv); if (s) (s[1] - s[0] < 1 ? g.dot(s[0], y, 1.6, C.dim) : g.line(s[0], y, s[1], y, C.dim, 1.2, [1.5, 4])); }
     }

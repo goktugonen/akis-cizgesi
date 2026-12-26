@@ -17,23 +17,32 @@ Zaman dilimlenmez ve örneklenmez. Çekirdek, hiçbir bağlantının ya da düğ
 | Derece, beklenen derece, ortalama dereceler | [1] | Ölçüler |
 | Kümelenme katsayısı, geçişlilik oranı | [1] | Ölçüler |
 | Alt akış, birleşim, kesişim | [1] | Dönüştür |
-| Klikler, bağlı bileşenler, k-çekirdek | [1] | Yapı |
-| Kümeler, küme içi ve arası yoğunluk, bölüm akışı | [1] | Kümeler, Dönüştür |
+| Klikler, bağlı bileşenler, k-çekirdek, k-kabuk | [1] | Yapı |
+| Kümeler, komşuluk N(C), küme içi ve arası yoğunluk, bölüm akışı | [1] | Kümeler, Dönüştür |
 | Çizgi akışı, Δ çözümlemesi, üretilen çizge | [1] | Dönüştür |
-| Yollar, uzaklık, gecikme, yakınlık, aradalık | [1] | Yollar |
-| Ağırlıklı yoğunluk, güç, ağırlıklı kümelenme, eşikleme | [2] | Ölçüler › Uzantı, Dönüştür |
+| Yollar, uzaklık, gecikme, yakınlık, aradalık (düğüm, an ve düğüm-an için) | [1] | Yollar |
+| Erişilebilir küme, öncü, en kısa ve en hızlı yol ağaçları | [1] | Yollar › Erişim |
+| Bağlantı ve düğüm ağırlıkları, ağırlıklı yoğunluk, güç, ağırlıklı kümelenme, ilintiler, eşikleme ve eşik eğrisi | [2] | Ölçüler › Uzantı, Dönüştür |
 | İki parçalı yoğunluk, derece, izdüşüm, Jaccard, artıklık, cc* | [2] | Ölçüler › Uzantı, Dönüştür |
 | Yönlü yoğunluk, giriş ve çıkış derecesi, döngüsel ve geçişli kümelenme | [2] | Ölçüler › Uzantı |
 
 ## İzdüşüm
 
-Üst izdüşümde iki üst düğüm, o anda en az bir ortak alt komşuları varsa bağlıdır. Üç ağırlık seçeneği vardır:
+Üst izdüşümde iki üst düğüm, o anda en az bir ortak alt komşuları varsa bağlıdır. On beş ağırlık seçeneğinin formülleri [README](../README.md#tek-modlu-ağa-izdüşüm) içindedir.
 
-- **Ağırlıksız.** [2]'deki izdüşüm.
-- **Ortak komşu sayısı.** ω(t,uv) = |Nₜ(u) ∩ Nₜ(v)|. [2]'deki ağırlıklı izdüşüm.
-- **Jaccard katsayısı.** ω(t,uv) = |Nₜ(u) ∩ Nₜ(v)| / |Nₜ(u) ∪ Nₜ(v)|. [2]'deki anlık Jaccard katsayısının bağlantı ağırlığı olarak kullanılmasıdır; bu kullanım bu aracın eklemesidir. Komşusu çok olan bir düğümün herkesle ortak görünmesini azaltır.
+- **[2]'de tanımlı olanlar:** ağırlıksız izdüşüm ve ω(t,uv) = |Nₜ(u) ∩ Nₜ(v)| ağırlıklı izdüşüm.
+- **[2]'deki ölçünün ağırlık olarak kullanılması:** anlık ve bütün gözlem üzerinden Jaccard. Bu kullanım bu aracın eklemesidir.
+- **Bu aracın eklemesi:** Dice, kosinüs, örtüşme, Newman, kaynak paylaşımı, Adamic-Adar ve bağlantı ağırlıklarını kullanan beş seçenek. Hepsi her t anında Gₜ üzerinde hesaplanır.
+- Ağırlıklı akışta ağırlık zamanla doğrusal değişiyorsa çarpım, en küçük, en büyük ve kosinüs doğrusal kalmaz; bu durumda yalnız ortalama kullanılabilir.
 
 İzdüşümdeki kümelenme ve yoğunluk yüksek çıkar, çünkü tek bir ortak komşu onu paylaşan herkesi birbirine bağlar. Bu yüzden iki parçalı ölçülerle birlikte okunmalıdır.
+
+## Yol ağaçları
+
+Kök (α, u) için üç ağaç verilir: öncü (en erken varış), en kısa (en az atlama) ve en hızlı (en kısa süre). Her ağaç kendisi de bir akıştır.
+
+- Aynı düğüme eşit değerde birden çok yol varsa biri seçilir.
+- En hızlı yolların hepsi tek bir ağaca sığmayabilir: iki düğümün en hızlı yolları ortak bir düğümden farklı zamanlarda geçebilir. Araç olabildiğince çok düğümü yerleştirir ve kaç düğümün kaldığını yazar. Rastgele akışlardaki sınamada 305 düğümden 4'ü dışarıda kalmıştır.
 
 ## Makaleden farklı ya da yoruma açık yerler
 
@@ -49,15 +58,17 @@ Zaman dilimlenmez ve örneklenmez. Çekirdek, hiçbir bağlantının ya da düğ
 - **Klikler.** Tek düğümlü klikler listelenmez.
 - **Yollar** aralıkları kapalı sayar: bağlantı bitiş anında da kullanılabilir.
 
-## Henüz olmayanlar
+## Sınırlar
 
-- Düğüm ağırlıkları ([2]); yalnız bağlantı ağırlıkları vardır.
-- En kısa ve en hızlı yol ağaçları; yalnız öncü yol yayılımı vardır.
+- **Klikler ve güçlü bileşenler.** Tanım, zamanda dağınık kümelere de izin verir. Araç yalnız kompakt olanları, yani tek bir zaman aralığı kaplayanları listeler. Verilen bir kümenin klik olup olmadığı ise her durumda sınanır.
+- **Δ çözümlemesi.** Δ bütün akış için sabittir. [1], Δ'nın düğüme ya da zamana göre değişebileceğinden söz eder; bu yoktur.
 - Büyük veride aradalık: 25 düğüm ve 200 bağlantıda bütün düğümler için yaklaşık 13 saniye sürer, bağlantı sayısıyla hızla artar.
 
 ## Doğrulama
 
 - `test/paper.test.js` makalelerdeki sayısal örnekleri yeniden üretir.
 - `test/random.test.js` rastgele akışlarda çekirdeği, tanımlardan ayrı yazılmış ikinci bir hesapla (`test/reference.js`) karşılaştırır.
+- `test/extended.test.js` düğüm ağırlıklarını, izdüşüm seçeneklerini ve yol ağaçlarını tanımlardan ayrı yazılmış hesaplarla karşılaştırır.
+- `test/tables.test.js` tablo türlerinin birleşimlerini dener.
 - `test/io.test.js` içe ve dışa aktarmayı sınar.
 - `scripts/ui-test.mjs` derlenmiş dosyayı gerçek tarayıcıda, masaüstü ve telefon boyutunda gezer.

@@ -359,6 +359,14 @@ Hesaplar Rust ile yazılmıştır ve sayfanın içinde WebAssembly olarak çalı
 
 60.000 satırın üzerinde araç büyük veri kipine geçer. Çizimler en çok bağlı 300 düğümü, tablolar ilk 2.000 satırı gösterir; bütün ölçüler verinin tamamından hesaplanır. Tam tablolar CSV olarak iner.
 
+### Windows programı
+
+Tarayıcı sekmesinin bellek sınırına takılan veriler için aynı arayüzün Windows programı vardır. Tek bir `.exe` dosyasıdır, kurulmaz; çekirdek yerel çalışır, bilgisayarın bütün belleğini ve işlemci çekirdeklerini kullanır. Aynı çekirdek, dört çekirdekli bir makinede 30 milyon satırı (861 MB) 18 saniyede okuyup temel ölçüleri 16 saniyede hesapladı.
+
+Program her değişiklikte [Denetim](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml) sayfasında üretilir ve orada bir Windows makinesinde denenir: en son yeşil çalışmayı açıp **AkisCizgesi-windows-x64** dosyasını indirin (GitHub hesabı gerekir). Kendiniz derlemek için Rust kurup `masaustu` klasöründe `cargo build --release` çalıştırın.
+
+Program imzalı olmadığı için Windows ilk açılışta uyarabilir; **Ek bilgi** ve **Yine de çalıştır** ile açılır. Windows 10 ve 11'de bulunan Microsoft Edge WebView2 bileşenini kullanır.
+
 ## Doğrulama ve sınırlar
 
 Hesaplarda zaman örneklenmez; ölçüler, hiçbir şeyin değişmediği aralıklar üzerinde tam olarak toplanır. Zamanlar tam sayı olarak tutulur, yuvarlama yalnız son oran alınırken yapılır. Sınamalar makalelerdeki sayısal örnekleri yeniden üretir ve her ölçüyü, rastgele akışlarda, birbirinden ayrı yazılmış iki uygulamada karşılaştırır: Rust çekirdeği ve JavaScript kütüphanesi. Kütüphane de doğrudan tanımlardan yazılmış bir hesapla sınanır. Arayüz, her değişiklikte gerçek bir tarayıcıda denenir.

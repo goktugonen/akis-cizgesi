@@ -11,6 +11,7 @@ npm run test:ui     # arayüz; kurulu Chrome ister, başka yoldaysa CHROMIUM=/yo
 node scripts/readme-shots.mjs   # README ekran görüntülerini iki dilde yeniler
 ```
 
+- Windows programı `masaustu/` altındadır ve `npm run build` ile üretilen `masaustu/sayfa.html` dosyasını gösterir. `AkisCizgesi --sina sonuc.txt` arayüzü kendi kendine dener.
 - README iki dildedir: `README.md` ve `README.en.md` birlikte güncellenir.
 - `index.html` derlenmiş dosyadır, elle düzenlenmez. `src/` altını değiştirince `npm run build` çalıştırıp sonucu da gönderin; `npm run check` ikisinin aynı olduğunu denetler.
 - Yeni ya da değişen her ölçü için tanımdan hesaplanan bir sınama ekleyin. Ölçü hem `src/core` hem `cekirdek/` içinde bulunmalıdır; `test/engine.test.js` ikisini rastgele akışlarda karşılaştırır (`SEEDS=1500` ile daha uzun). `test/reference.js` çekirdekten bağımsız, doğrudan tanımdan yazılmıştır; çekirdekten kod almaması gerekir.

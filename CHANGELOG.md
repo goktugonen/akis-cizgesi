@@ -6,6 +6,7 @@ Sürümler [anlamsal sürümleme](https://semver.org/lang/tr/) kuralını izler.
 
 - Hesap çekirdeği Rust ile yeniden yazıldı ve WebAssembly olarak `index.html` içine kondu; uzun hesaplar işlemci çekirdeklerine bölünür. JavaScript çekirdeği kütüphane ve karşılaştırma için durur.
 - Büyük veri kipi: dosya belleğe bütün olarak alınmadan okunur, ölçüler verinin tamamından hesaplanır, tam tablolar CSV olarak iner.
+- Windows programı: aynı arayüz, yerel çekirdek, tarayıcı sekmesinin bellek sınırı olmadan.
 - Uzun hesaplarda kalan süre gösterilir.
 - Düzeltme: açık uçlu aralıkların sınırındaki yollar aradalıkta eksik sayılıyordu.
 - Düzeltme: kapanmayan üçlülerde Barrat katsayısı yuvarlama yüzünden çok büyük çıkabiliyordu.

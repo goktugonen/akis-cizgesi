@@ -359,6 +359,14 @@ The computations are written in Rust and run inside the page as WebAssembly, sti
 
 Above 60,000 rows the tool switches to big data mode. Drawings show the 300 most connected nodes and tables show their first 2,000 rows, while every measure is computed from the whole data. Complete tables can be downloaded as CSV.
 
+### Windows program
+
+For data that does not fit in the memory of a browser tab there is a Windows program with the same interface. It is a single `.exe` file with no installer; the core runs natively and uses all of the computer's memory and processor cores. On a 4-core machine the same core read 30 million rows (861 MB) in 18 seconds and computed the basic measures in 16 seconds.
+
+The program is built and tried on a Windows machine at every change, on the [Checks](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml) page: open the latest green run and download **AkisCizgesi-windows-x64** (a GitHub account is needed). To build it yourself, install Rust and run `cargo build --release` in the `masaustu` folder.
+
+The program is not signed, so Windows may show a warning on first start; choose **More info** and **Run anyway**. It uses the Microsoft Edge WebView2 component found in Windows 10 and 11.
+
 ## Validation and limits
 
 Time is not sampled; measures are summed exactly over the periods in which nothing changes. Times are kept as whole numbers and rounding happens only when the final ratio is taken. The tests reproduce the numerical examples in the papers and compare every measure, on random streams, between two separate implementations: the Rust core and the JavaScript library, which is itself checked against a computation written directly from the definitions. The interface is exercised in a real browser on every change.

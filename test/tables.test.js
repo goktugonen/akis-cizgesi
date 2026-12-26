@@ -80,3 +80,12 @@ test('dışa aktarılan üç tablo aynı akışı geri verir', () => {
   const b = createStream(spec([csv('ad-WTET', c.links), csv('ad-WTNT', c.nodes), csv('ad-TT', c.time)], o).spec);
   assert.deepEqual(toSpec(b), toSpec(a));
 });
+
+test('bağlantısı olmayan düğümün tarafı grubundan bulunur, bulunamazsa söylenir', () => {
+  const links = { name: 'ET', tab: splitTable('kaynak,hedef\nAda,Proje 1\nBaran,Proje 2') };
+  const run = (csv) => tablesToSpec(classify([links, { name: 'NT', tab: splitTable(csv) }]), { bipartite: true });
+  const a = run('id,grup\nAda,kişi\nBaran,kişi\nCem,kişi\nProje 1,proje\nProje 3,proje'), side = (r, id) => r.spec.nodes.find((n) => n.id === id).side;
+  assert.deepEqual([side(a, 'Cem'), side(a, 'Proje 3'), a.warnings.length], ['top', 'bottom', 0]);
+  const b = run('id\nAda\nCem');
+  assert.equal(side(b, 'Cem'), 'bottom'); assert.match(b.warnings[0], /taraf/);
+});

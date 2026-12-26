@@ -50,7 +50,7 @@ Sütunlar yalnız zamana ve ağırlığa göre değişir. Yön ve taraf, aynı s
 
 - **Yönsüz:** iki sütunun sırası önemsizdir.
 - **Yönlü:** bağ `kaynak` düğümünden `hedef` düğümüne gider.
-- **İki parçalı:** `kaynak` üst, `hedef` alt düğümdür. Bir düğüm iki tarafta birden olamaz. İki parçalı ve yönlü veride bağ her iki tarafa da gidebilir; taraflar bağlantılardan bulunur ya da düğüm tablosundaki `taraf` sütunundan alınır.
+- **İki parçalı:** `kaynak` üst, `hedef` alt düğümdür. Bir düğüm iki tarafta birden olamaz. İki parçalı ve yönlü veride bağ her iki tarafa da gidebilir; taraflar bağlantılardan bulunur ya da düğüm tablosundaki `taraf` sütunundan alınır. Hiç bağlantısı olmayan düğümler için `taraf` yazın; yoksa araç aynı `grup` içindeki düğümlere bakar.
 
 Örnekler: [ET](../examples/tablolar/ET.csv), [WET](../examples/tablolar/WET.csv), [TET](../examples/tablolar/TET.csv), [WTET](../examples/tablolar/WTET.csv).
 

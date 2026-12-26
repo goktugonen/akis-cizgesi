@@ -306,6 +306,16 @@ export function tablesToSpec(tables, o = {}) {
     // Yönlü iki parçalı veride oklar iki yöne de gidebilir; taraflar bağlantılardan iki renge boyanarak bulunur.
     if (!directed || !twoSides(nodes, by, sided)) throw new Error(`"${[...clash][0]}" iki sütunda da geçiyor; bu veri iki parçalı değil`);
   }
+  // Hiç bağlantısı olmayan düğümün tarafı bağlantılardan bilinemez; aynı gruptaki düğümler tek taraftaysa oradan alınır.
+  if (bipartite) {
+    const sides = new Map(), unknown = [];
+    for (const n of nodes.values()) if (n.side && n.group) sides.set(n.group, (sides.get(n.group) || new Set()).add(n.side));
+    for (const n of [...nodes.values()].filter((x) => !x.side)) {
+      const g = sides.get(n.group);
+      if (g?.size === 1) n.side = [...g][0]; else { n.side = 'bottom'; unknown.push(n.id); }
+    }
+    if (unknown.length) warnings.push(`${unknown.length} düğümün bağlantısı da tarafı da yok; alt düğüm sayıldı. İlki: ${unknown[0]}. Düğüm tablosuna "taraf" sütunu ekleyin.`);
+  }
   let orphan = 0;
   for (const [k, ws] of extra.links) {
     const [u, v] = JSON.parse(k), l = by.get(k) || (directed ? undefined : by.get(pair(v, u)));

@@ -52,7 +52,7 @@ Columns depend only on time and weight. Direction and sides decide how the same 
 
 - **Undirected:** the order of the two columns does not matter.
 - **Directed:** the link goes from `source` to `target`.
-- **Bipartite:** `source` is a top node and `target` a bottom node. A node cannot be on both sides. In bipartite directed data links may go either way; sides are found from the links, or taken from the `side` column of the node table.
+- **Bipartite:** `source` is a top node and `target` a bottom node. A node cannot be on both sides. In bipartite directed data links may go either way; sides are found from the links, or taken from the `side` column of the node table. Give a `side` to nodes that have no link at all; otherwise the tool looks at nodes in the same `group`.
 
 Samples: [ET](../examples/tablolar/ET.csv), [WET](../examples/tablolar/WET.csv), [TET](../examples/tablolar/TET.csv), [WTET](../examples/tablolar/WTET.csv).
 

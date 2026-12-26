@@ -545,11 +545,8 @@ impl Engine {
             "summary" => {
                 let g = self.graph(&key)?;
                 let full = s.n() <= 400;
-                let r = match (f(a, "from"), f(a, "to")) {
-                    (Some(x), Some(y)) => paths::summary(&g, x as usize, (y as usize).min(s.n()), full),
-                    _ => paths::summary_all(&g, full),
-                };
                 let from = f(a, "from").unwrap_or(0.0) as usize;
+                let r = paths::summary_all(&g, from, f(a, "to").map_or(s.n(), |x| (x as usize).min(s.n())).max(from), full);
                 json::obj(|o| {
                     o.set("diameter", r.diameter).set("lapse", s.time(r.lapse)).set("floodTime", s.time(r.flood)).set("reached", r.reached).set("hops", r.hops).set("lat", s.dur(r.lat));
                     o.arr("histogram", |a| r.histogram.iter().for_each(|x| { a.push(*x); }));
@@ -599,10 +596,8 @@ impl Engine {
                     }
                 };
                 let p = Plan::new(&s, &g, what);
-                let r = match (f(a, "from"), f(a, "to")) {
-                    (Some(x), Some(y)) => p.part(x as usize, (y as usize).min(p.sources())).iter().map(|x| x.val()).collect(),
-                    _ => p.all(),
-                };
+                let from = f(a, "from").unwrap_or(0.0) as usize;
+                let r = p.all(from, f(a, "to").map_or(p.sources(), |x| (x as usize).min(p.sources())).max(from));
                 match op {
                     "betweenness" => json::map(|a| r.iter().enumerate().for_each(|(v, x)| a.entry(id(v as u32), |w| x.put(w)))),
                     "betweennessOf" => {

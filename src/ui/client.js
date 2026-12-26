@@ -85,7 +85,7 @@ export async function run(layer, op, args, progress, o = {}) {
   if (!SPLIT[op]) return u.ask(m, progress);
   const plan = await u.ask({ key: layer.key, op: 'plan' }), [what, merge] = SPLIT[op], total = plan[what];
   if (plan.sources * (plan.arcs + plan.sources) < 2e5) return u.ask(m, progress);
-  const parts = Math.min(total, Math.max(48, cores * 16)), start = performance.now(), team = [u];
+  const parts = Math.min(total, native ? 40 : Math.max(48, cores * 16)), start = performance.now(), team = [u];
   let next = 0, done = 0, out;
   const work = async (x) => {
     while (next < parts) {

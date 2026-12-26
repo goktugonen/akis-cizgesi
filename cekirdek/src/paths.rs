@@ -554,11 +554,11 @@ fn better(s: &Source, u: u32, v: u32) -> bool {
     s.dep[u] > s.dep[v] || (s.dep[u] == s.dep[v] && s.dep[u] != NEVER && s.h[u] + 1 < s.h[v])
 }
 
-/// Bütün düğümler; paralel derlemede bütün işlemci çekirdeklerinde.
-pub fn summary_all(g: &Graph, full: bool) -> Summary {
-    let size = (g.n / 64).clamp(1, 16);
+/// from..to düğümleri; paralel derlemede bütün işlemci çekirdeklerinde.
+pub fn summary_all(g: &Graph, from: usize, to: usize, full: bool) -> Summary {
+    let size = ((to - from) / 64).clamp(1, 16);
     let mut r = Summary::default();
-    for p in map(g.n.div_ceil(size), |i| summary(g, i * size, (i * size + size).min(g.n), full)) {
+    for p in map((to - from).div_ceil(size), |i| summary(g, from + i * size, (from + i * size + size).min(to), full)) {
         r.merge(p);
     }
     r

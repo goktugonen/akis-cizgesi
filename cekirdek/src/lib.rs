@@ -32,6 +32,23 @@ pub fn on_progress(f: Option<Hook>) {
     PROGRESS.with(|p| *p.borrow_mut() = f);
 }
 
+/// Masaüstünde bir hesabı yarıda kesen bayrak: kurulduğu iş parçacığının başlattığı hesaplar ona bakar.
+#[cfg(feature = "paralel")]
+mod stop {
+    use std::sync::{atomic::AtomicBool, Arc};
+    thread_local! {
+        static STOP: std::cell::RefCell<Option<Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
+    }
+    pub fn stop_with(x: Arc<AtomicBool>) {
+        STOP.with(|s| *s.borrow_mut() = Some(x));
+    }
+    pub fn stopper() -> Option<Arc<AtomicBool>> {
+        STOP.with(|s| s.borrow().clone())
+    }
+}
+#[cfg(feature = "paralel")]
+pub use stop::{stop_with, stopper};
+
 /// Tarayıcı işçisinin çağırdığı ince C arabirimi. Metinler UTF-8, dönüş (uzunluk << 32 | adres).
 #[cfg(target_arch = "wasm32")]
 mod wasm {

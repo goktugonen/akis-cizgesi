@@ -36,3 +36,21 @@ jobs:
       - run: npm ci
       - run: npm run rust
       - run: SEEDS=600 node --test test/engine.test.js test/loader.test.js
+  windows:
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked
+        working-directory: masaustu
+      - name: Programı kendi kendine dene
+        shell: pwsh
+        run: |
+          $p = Start-Process masaustu/target/release/AkisCizgesi.exe -ArgumentList '--sina','sina.txt' -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill(); Write-Error 'süre doldu' }
+          Get-Content sina.txt -Encoding utf8
+          if (-not (Select-String -Path sina.txt -Pattern '^tamam' -Quiet)) { exit 1 }
+      - uses: actions/upload-artifact@v7
+        with: { name: AkisCizgesi-windows-x64, path: masaustu/target/release/AkisCizgesi.exe }

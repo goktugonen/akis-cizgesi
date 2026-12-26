@@ -566,10 +566,10 @@ impl<'a> Plan<'a> {
         }
     }
 
-    /// Bütün kaynaklar: anahtar başına B, zaman birimi karesiyle.
-    pub fn all(&self) -> Vec<f64> {
-        let (n, size) = (self.sources(), 4);
-        let parts = map(n.div_ceil(size), |i| self.part(i * size, (i * size + size).min(n)));
+    /// from..to kaynakları: anahtar başına B, zaman birimi karesiyle.
+    pub fn all(&self, from: usize, to: usize) -> Vec<f64> {
+        let size = ((to - from) / 64).clamp(1, 4);
+        let parts = map((to - from).div_ceil(size), |i| self.part(from + i * size, (from + i * size + size).min(to)));
         total(&parts, self.keys())
     }
     pub fn part(&self, from: usize, to: usize) -> Vec<Dd> {
@@ -737,5 +737,6 @@ fn gauss(n: usize) -> Vec<(f64, f64)> {
 
 /// Tek küme için B(X).
 pub fn of(s: &Stream, g: &Graph, c: &Cluster) -> f64 {
-    Plan::new(s, g, What::Cluster(c)).all()[0]
+    let p = Plan::new(s, g, What::Cluster(c));
+    p.all(0, p.sources())[0]
 }

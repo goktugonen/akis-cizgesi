@@ -1,0 +1,29 @@
+[package]
+name = "akis-cizgesi-masaustu"
+version = "0.2.0"
+edition = "2021"
+description = "Akış Çizgesi Analizi: masaüstü programı"
+license = "MIT"
+repository = "https://github.com/goktugonen/akis-cizgesi"
+
+[[bin]]
+name = "AkisCizgesi"
+path = "src/main.rs"
+
+[dependencies]
+akis-cekirdek = { path = "../cekirdek", features = ["paralel"] }
+tao = "0.38"
+wry = "0.58"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wry = { version = "0.58", features = ["linux-body"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "unwind"
+strip = true

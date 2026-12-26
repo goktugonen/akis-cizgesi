@@ -211,7 +211,16 @@ pub fn unpair(k: u64) -> (u32, u32) {
 #[cfg(feature = "paralel")]
 pub fn map<R: Send>(n: usize, f: impl Fn(usize) -> R + Sync + Send) -> Vec<R> {
     use rayon::prelude::*;
-    (0..n).into_par_iter().map(f).collect()
+    let stop = crate::stopper();
+    (0..n)
+        .into_par_iter()
+        .map(|i| {
+            if stop.as_ref().is_some_and(|x| x.load(std::sync::atomic::Ordering::Relaxed)) {
+                std::panic::resume_unwind(Box::new("durduruldu"));
+            }
+            f(i)
+        })
+        .collect()
 }
 #[cfg(not(feature = "paralel"))]
 pub fn map<R>(n: usize, f: impl Fn(usize) -> R) -> Vec<R> {

@@ -70,6 +70,8 @@ metrics(projection(S, 'top')).density; // 0.2
 - [StraphX/Straph](https://github.com/StraphX/Straph) (Python)
 - [StreamGraphs.jl](https://github.com/juliastreamgraphs/StreamGraphs.jl) (Julia)
 
+[GraphStream](https://github.com/graphstream) (Java) adı benzese de başka bir iştir: olaylarla değişen bir çizgeyi yürütür ve çizer, ölçüleri çizgenin o anki durumunda hesaplar; yukarıdaki makalelerin ölçülerini içermez.
+
 Bu araç onlardan kod almaz. Makalelerin yazarlarıyla ya da ekipleriyle bir bağı yoktur.
 
 ## English

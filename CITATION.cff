@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "Bu aracı kullanırsanız lütfen aracı ve dayandığı iki makaleyi kaynak gösterin."
+title: "Akış Çizgesi Analizi"
+type: software
+version: 0.1.0
+date-released: "2026-12-26"
+license: MIT
+repository-code: "https://github.com/goktugonen/akis-cizgesi"
+authors:
+  - alias: goktugonen
+references:
+  - type: article
+    title: "Stream graphs and link streams for the modeling of interactions over time"
+    authors:
+      - {family-names: Latapy, given-names: Matthieu}
+      - {family-names: Viard, given-names: Tiphaine}
+      - {family-names: Magnien, given-names: Clémence}
+    journal: "Social Network Analysis and Mining"
+    volume: 8
+    start: 61
+    year: 2018
+    doi: 10.1007/s13278-018-0537-7
+  - type: article
+    title: "Weighted, Bipartite, or Directed Stream Graphs for the Modeling of Temporal Networks"
+    authors:
+      - {family-names: Latapy, given-names: Matthieu}
+      - {family-names: Magnien, given-names: Clémence}
+      - {family-names: Viard, given-names: Tiphaine}
+    year: 2021
+    url: "https://arxiv.org/abs/1906.04840"

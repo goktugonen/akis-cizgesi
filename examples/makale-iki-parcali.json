@@ -1,0 +1,91 @@
+{
+ "name": "İki parçalı akış",
+ "source": "Latapy, Magnien, Viard 2021, Fig. 4",
+ "T": [
+  0,
+  10
+ ],
+ "bipartite": true,
+ "nodes": [
+  {
+   "id": "u",
+   "side": "top"
+  },
+  {
+   "id": "v",
+   "side": "top"
+  },
+  {
+   "id": "a",
+   "side": "bottom"
+  },
+  {
+   "id": "b",
+   "side": "bottom"
+  },
+  {
+   "id": "c",
+   "side": "bottom"
+  }
+ ],
+ "links": [
+  {
+   "u": "u",
+   "v": "a",
+   "times": [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     9
+    ]
+   ]
+  },
+  {
+   "u": "u",
+   "v": "b",
+   "times": [
+    [
+     4,
+     5
+    ],
+    [
+     8,
+     10
+    ]
+   ]
+  },
+  {
+   "u": "u",
+   "v": "c",
+   "times": [
+    [
+     1,
+     5
+    ]
+   ]
+  },
+  {
+   "u": "v",
+   "v": "b",
+   "times": [
+    [
+     2,
+     7
+    ]
+   ]
+  },
+  {
+   "u": "v",
+   "v": "c",
+   "times": [
+    [
+     0,
+     8
+    ]
+   ]
+  }
+ ]
+}

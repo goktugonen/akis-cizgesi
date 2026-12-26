@@ -1,0 +1,33 @@
+{
+  "name": "akis-cizgesi",
+  "version": "0.1.0",
+  "description": "Akış çizgeleri (stream graphs, link streams) için hesap çekirdeği ve tarayıcı arayüzü",
+  "type": "module",
+  "exports": {
+    ".": "./src/core/index.js",
+    "./io": "./src/core/io.js"
+  },
+  "files": [
+    "src/core",
+    "index.html"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "test": "node --test",
+    "test:ui": "node scripts/ui-test.mjs",
+    "examples": "node scripts/make-examples.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goktugonen/akis-cizgesi.git"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1"
+  }
+}

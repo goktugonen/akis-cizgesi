@@ -6,8 +6,9 @@ export function stepChart(series, key, { fmt, height = 120, max, onTime, color =
   const draw = () => {
     const w = box.clientWidth;
     if (!w || !series.length) return;
-    const l = 40, r = 8, t = 8, b = 20, x0 = series[0].b, x1 = series[series.length - 1].e;
+    const r = 8, t = 8, b = 20, x0 = series[0].b, x1 = series[series.length - 1].e;
     const top = max ?? (Math.max(...series.map((s) => s[key])) || 1);
+    const tick = (x) => num(x, top < 0.1 ? 4 : 2), l = Math.max(40, 12 + 6 * tick(top).length, 12 + 6 * tick(top / 2).length);
     const X = (v) => l + ((v - x0) / (x1 - x0 || 1)) * (w - l - r), Y = (v) => t + (1 - v / top) * (height - t - b);
     let line = '', area = '', prev = null;
     const flush = () => { if (prev !== null) area += `V${Y(0).toFixed(1)}Z`; };
@@ -21,7 +22,7 @@ export function stepChart(series, key, { fmt, height = 120, max, onTime, color =
     flush();
     const cross = h('svg:line', { y1: t, y2: height - b, class: 'cross', visibility: 'hidden' }), dot = h('svg:circle', { r: 4, fill: color, class: 'ring', visibility: 'hidden' });
     const svg = h('svg:svg', { width: w, height, role: 'img', 'aria-label': `${label}: ${L('en yüksek', 'max')} ${num(top)}` },
-      [0, 0.5, 1].map((k) => [h('svg:line', { x1: l, x2: w - r, y1: Y(top * k), y2: Y(top * k), class: 'grid' }), h('svg:text', { x: l - 6, y: Y(top * k), class: 'tick', 'text-anchor': 'end', 'dominant-baseline': 'central' }, num(top * k, 2))]),
+      [0, 0.5, 1].map((k) => [h('svg:line', { x1: l, x2: w - r, y1: Y(top * k), y2: Y(top * k), class: 'grid' }), h('svg:text', { x: l - 6, y: Y(top * k), class: 'tick', 'text-anchor': 'end', 'dominant-baseline': 'central' }, tick(top * k))]),
       h('svg:path', { d: area, fill: color, opacity: 0.12 }), h('svg:path', { d: line, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round' }),
       h('svg:text', { x: l, y: height - 5, class: 'tick' }, fmt(x0)), h('svg:text', { x: w - r, y: height - 5, class: 'tick', 'text-anchor': 'end' }, fmt(x1)), cross, dot);
     const at = (e) => { const p = Math.max(l, Math.min(w - r, e.clientX - box.getBoundingClientRect().left)); return x0 + ((p - l) / (w - l - r)) * (x1 - x0); };

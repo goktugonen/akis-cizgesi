@@ -20,5 +20,7 @@ const EN = [
   [/("[^"]*") düğümü kendisine bağlı; döngü yalnız yönlü akışta olabilir/g, 'Node $1 is linked to itself; loops are only allowed in directed streams'],
   [/("[^"]*")–("[^"]*") bağlantısı uçlarından biri yokken var/g, 'Link $1–$2 exists while one of its ends is absent'], [/İki parçalı akışta ("[^"]*") ile ("[^"]*") aynı tarafta/g, '$1 and $2 are on the same side of a bipartite stream'],
   [/Aralığın sonu başından önce: /g, 'Interval ends before it starts: '], [/Ayrık zamanda tam sayı gerekir: /g, 'Discrete time needs integers: '], [/Geçersiz aralık: /g, 'Invalid interval: '], [/Bilinmeyen düğüm: /g, 'Unknown node: '],
+  [/Bellek yetmedi: .*kullanın ya da zaman aralığını daraltın\./g, 'Out of memory: a browser tab can use at most 4 GB. Use the desktop program for larger data, or narrow the time span.'], [/Erişilebilirlik akışı (\d+) düğüm çifti aralığı içeriyor; bu boyutta kurulamaz \(sınır (\d+)\)/g, 'The reachability stream has $1 pair intervals; it cannot be built at this size (limit $2)'], [/Çekirdek hatası: /g, 'Core error: '],
+  [/Ayrık zamanda geçiş süreleri tam sayı olmalı/g, 'In discrete time, transition times must be integers'], [/Bu tablo türü büyük veri kipinde okunamıyor/g, 'This table type cannot be read in big data mode'],
 ];
 export const message = (s) => (getLang() === 'tr' ? s : EN.reduce((x, [re, to]) => x.replace(re, to), String(s)));

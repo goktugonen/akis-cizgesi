@@ -1,6 +1,6 @@
 {
   "name": "akis-cizgesi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Akış çizgeleri (stream graphs, link streams) için hesap çekirdeği ve tarayıcı arayüzü",
   "type": "module",
   "exports": {
@@ -12,6 +12,7 @@
     "index.html"
   ],
   "scripts": {
+    "rust": "sh scripts/build-core.sh",
     "build": "node scripts/build.mjs",
     "check": "node scripts/build.mjs --check",
     "test": "node --test test/*.test.js",

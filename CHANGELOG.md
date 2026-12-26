@@ -2,8 +2,15 @@
 
 Sürümler [anlamsal sürümleme](https://semver.org/lang/tr/) kuralını izler.
 
-## Yayımlanmamış
+## 0.2.0 (2026-12-26)
 
+- Hesap çekirdeği Rust ile yeniden yazıldı ve WebAssembly olarak `index.html` içine kondu; uzun hesaplar işlemci çekirdeklerine bölünür. JavaScript çekirdeği kütüphane ve karşılaştırma için durur.
+- Büyük veri kipi: dosya belleğe bütün olarak alınmadan okunur, ölçüler verinin tamamından hesaplanır, tam tablolar CSV olarak iner.
+- Uzun hesaplarda kalan süre gösterilir.
+- Düzeltme: açık uçlu aralıkların sınırındaki yollar aradalıkta eksik sayılıyordu.
+- Düzeltme: kapanmayan üçlülerde Barrat katsayısı yuvarlama yüzünden çok büyük çıkabiliyordu.
+- Düzeltme: ağırlığı okunamadığı için atlanan düğüm satırı, düğümü hiç mevcut değilmiş gibi bırakıyordu.
+- Düzeltme: içinde satır sonu bulunan hücreler, noktalı virgüllü dosyalarda ayracın yanlış tanınmasına yol açıyordu.
 - Excel (`.xlsx`) dosyaları doğrudan açılır; Türkçe ve İngilizce şablon eklendi.
 - Tablo sözlüğü: NT, ET, TT, WT ve ağırlıklı, zamanlı, yönlü, iki parçalı bütün birleşimleri. Birden çok tablo birlikte içe aktarılır, etkin akış aynı kodlarla dışa aktarılır.
 - Zamansız tablolar durağan ağ olarak açılır; zaman tablosu gözlem aralıklarını ve adlı dönemleri verir.

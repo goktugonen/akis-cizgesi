@@ -19,8 +19,9 @@ export function splitTable(text) {
   text = text.replace(/^\uFEFF/, '');
   const lines = text.split(/\r?\n/).filter((l) => l.trim() && !/^\s*[#%]/.test(l));
   if (!lines.length) throw new Error('Dosya boş');
-  const count = (d) => lines.slice(0, 20).map((l) => l.split(d).length - 1);
-  const delim = ['\t', ';', ','].find((d) => { const c = count(d); return Math.min(...c) > 0; }) || (count(',').some(Boolean) ? ',' : ' ');
+  // Her satırda bulunan ayraç; tırnaklı hücresi satıra bölünen dosyada en çok satırda bulunan.
+  const seen = Object.fromEntries(['\t', ';', ','].map((d) => [d, lines.slice(0, 20).filter((l) => l.includes(d)).length])), all = Math.min(20, lines.length), most = Math.max(...Object.values(seen));
+  const delim = ['\t', ';', ','].find((d) => seen[d] === all) || (most * 2 >= all || seen[','] ? ['\t', ';', ','].find((d) => seen[d] === most) : ' ');
   const rows = [];
   if (delim === ' ') for (const l of lines) rows.push(l.trim().split(/\s+/));
   else {
@@ -247,7 +248,7 @@ export function tablesToSpec(tables, o = {}) {
       if (s) n.side = /^(top|ust|t|1|u|⊤)$/.test(s) ? 'top' : 'bottom';
       if (R.group !== undefined && r[R.group]) n.group = r[R.group];
       if (R.label !== undefined && r[R.label]) n.label = r[R.label];
-      if ([R.b, R.e, R.t, R.w].some((x) => x !== undefined)) { const x = span(r, R); (n.raw ||= []).push([...x, weight(r, R)]); }
+      if ([R.b, R.e, R.t, R.w].some((x) => x !== undefined)) { const x = [...span(r, R), weight(r, R)]; (n.raw ||= []).push(x); }
     });
   }
   if (!rows.length) throw new Error(bad[0] ? `Okunabilen satır yok. Satır ${bad[0].line}: ${bad[0].message}` : 'Okunabilen satır yok');

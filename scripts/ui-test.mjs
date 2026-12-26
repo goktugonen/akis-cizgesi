@@ -99,6 +99,19 @@ const parts = {
   await tab(p, 'Yollar'); await seg(p, 'Merkezilik'); await p.click('.card:has-text("Bir anın aradalığı") .ask button'); await noError(p, 'anın aradalığı');
   await tab(p, 'Dönüştür'); await p.click('.row:has-text("Ağırlık eşiği")'); await p.fill('.sheet input >> nth=1', '2'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await noError(p, 'düğüm eşiği');
  },
+ async buyuk() {
+  // 80.000 satır: çekirdeğe akıtılır, listeler kırpılır, ölçüler bütün veriden gelir.
+  const p = await open(), n = 80000; let total = 0, csv = 'source,target,start,end\n';
+  for (let i = 0; i < n; i++) { const u = i % 997, b = (i * 7) % 9001, d = 1 + (i % 5); total += d; csv += `a${u},b${Math.floor(i / 997)},${b},${b + d}\n`; }
+  await p.setInputFiles('input[type=file]', { name: 'buyuk.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await p.waitForSelector('.sheet .kind-line'); if (await p.locator('.sheet .switch input >> nth=0').isChecked()) await p.locator('.sheet .switch >> nth=0').click();
+  await p.click('.sheet button:has-text("Aktar")'); await p.waitForSelector('.scrim', { state: 'detached' }); await p.waitForSelector('.stream canvas'); await p.waitForSelector(':text("Büyük veri kipi")'); await noError(p, 'büyük veri');
+  const ready = () => p.waitForFunction(() => !document.querySelector('.wait') && !document.querySelectorAll('.later:not(.in):not(:has(.ask)):not(:has(.error))').length);
+  await tab(p, 'Ölçüler'); await ready(); const T = 9005, m = (await p.locator('.tile:has-text("Bağlantı sayısı")').innerText()).match(/[\d.]+,\d+/)[0];
+  assert.ok(Math.abs(Number(m.replace(/\./g, '').replace(',', '.')) - total / T) < 0.01, `m = ${m}, beklenen ${total / T}`);
+  for (const x of ['Yapı', 'Yollar', 'Kümeler', 'Dönüştür']) { await tab(p, x); await ready(); await noError(p, `büyük veri ${x}`); }
+  await p.click('.row:has-text("Alt akış")'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await noError(p, 'büyük alt akış');
+ },
  async telefon() {
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await snap(m, 'tel-acilis'); await example(m, 'Kişiler'); await tour(m, 'tel');

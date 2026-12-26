@@ -8,6 +8,7 @@ import { splitTable, toTable, guessRoles, tableToSpec, tablesToSpec, classify, t
 import { message } from './messages.js';
 import { EXAMPLES, sablonTr, sablonEn } from './examples.js';
 import { TABLES } from './dictionary.js';
+import * as core from './client.js';
 
 // ── Durum ve hesap işçisi ─────────────────────────────────────────────────
 
@@ -25,30 +26,18 @@ const parse = (s) => { const r = parseTime(s); return r.v; };
 const show = (t) => (date() ? formatDate(t) : String(Number(t.toPrecision(12))));
 const dur = (x) => (x === Infinity ? '∞' : date() ? L(`${num(x, 1)} gün`, `${num(x, 1)} days`) : num(x));
 
-let worker, seq = 0, loaded = null;
-const jobs = new Map();
-function boot() {
-  worker = globalThis.__WORKER__ ? new Worker(URL.createObjectURL(new Blob([globalThis.__WORKER__], { type: 'text/javascript' }))) : new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-  loaded = null;
-  worker.onmessage = ({ data }) => {
-    const j = jobs.get(data.id);
-    if (!j) return;
-    if (data.progress !== undefined) return j.progress?.(data.progress);
-    jobs.delete(data.id);
-    data.error ? j.reject(new Error(data.error)) : j.resolve(data.result);
-  };
-  worker.onerror = (e) => { for (const j of jobs.values()) j.reject(new Error(message(e.message) || 'Worker')); jobs.clear(); };
-}
-function run(op, args, progress) {
-  if (!worker) boot();
-  const l = layer(), id = ++seq;
-  return new Promise((resolve, reject) => {
-    jobs.set(id, { resolve, reject, progress });
-    worker.postMessage({ id, k: l.key, spec: loaded === l.key ? undefined : l.spec, op, args });
-    loaded = l.key;
-  });
-}
-function cancel() { worker?.terminate(); worker = null; for (const j of jobs.values()) j.reject(Object.assign(new Error('durduruldu'), { stopped: true })); jobs.clear(); }
+let seq = 0;
+/** Bu sınırın üstünde veri çekirdekte kalır; arayüz yalnız özetleri ve çizilen alt akışı tutar. */
+const BIG = { rows: 60000, bytes: 4e6, table: 2000 };
+const big = () => !!layer()?.recipe;
+const run = (op, args, progress, o) => core.run(layer(), op, { ...LIMITS[op]?.(), ...args }, progress, o);
+/** Tek ekrana sığmayacak listelerde üst sınır; toplamlar her zaman tamdır. */
+const LIMITS = {
+  overview: () => (big() ? { cap: BIG.table } : {}), strong: () => ({ cap: 20000 }), weak: () => ({ cap: 2000 }), cores: () => ({ cap: 20000 }),
+  bipartiteNode: () => (big() ? { cap: BIG.table } : {}), bipartiteFive: () => (big() ? { cap: BIG.table } : {}), jaccardPairs: () => (big() ? { cap: 5000 } : {}), cliques: () => ({ limit: 20000 }),
+};
+const cancel = () => core.cancel();
+const left = (s) => (s === undefined ? '' : s < 90 ? L(`yaklaşık ${Math.max(1, Math.round(s))} sn kaldı`, `about ${Math.max(1, Math.round(s))} s left`) : s < 5400 ? L(`yaklaşık ${Math.round(s / 60)} dk kaldı`, `about ${Math.round(s / 60)} min left`) : L(`yaklaşık ${num(s / 3600, 1)} saat kaldı`, `about ${num(s / 3600, 1)} h left`));
 
 /** Sonucu katman başına saklar. */
 function compute(op, args, progress) {
@@ -62,9 +51,9 @@ const known = (op, args) => app.cache.has(`${layer().key}|${op}|${JSON.stringify
 function later(op, args, paint, o = {}) {
   const box = h('div', { class: 'later' });
   const go = () => {
-    const bar = h('i'), wait = h('div', { class: 'wait' }, h('span', { class: 'spinner' }), h('span', null, o.busy || L('Hesaplanıyor', 'Computing')), h('div', { class: 'progress' }, bar), button(L('Durdur', 'Stop'), cancel, { kind: 'plain' }));
+    const bar = h('i'), eta = h('small', { class: 'eta' }), wait = h('div', { class: 'wait' }, h('span', { class: 'spinner' }), h('span', null, o.busy || L('Hesaplanıyor', 'Computing')), eta, h('div', { class: 'progress' }, bar), button(L('Durdur', 'Stop'), cancel, { kind: 'plain' }));
     const tm = setTimeout(() => box.replaceChildren(wait), 140);
-    compute(op, args, (p) => { bar.style.width = `${p * 100}%`; }).then((r) => { clearTimeout(tm); box.replaceChildren(...[paint(r)].flat()); box.classList.add('in'); })
+    compute(op, args, (p, s) => { bar.style.width = `${p * 100}%`; eta.textContent = left(s); }).then((r) => { clearTimeout(tm); box.replaceChildren(...[paint(r)].flat()); box.classList.add('in'); })
       .catch((e) => { clearTimeout(tm); box.replaceChildren(e.stopped ? ask(L('Hesap durduruldu.', 'Stopped.')) : h('p', { class: 'error' }, message(e.message))); });
   };
   const ask = (note) => h('div', { class: 'ask' }, h('p', null, note), button(L('Hesapla', 'Compute'), go, { kind: 'filled' }));
@@ -72,25 +61,33 @@ function later(op, args, paint, o = {}) {
   return box;
 }
 
-function push(spec, name, { reset = false } = {}) {
+function clear() { app.layers.forEach((l) => core.drop(l.key)); app.layers = []; app.cur = -1; app.cache.clear(); app.clusters = []; app.form = {}; cancel(); }
+function push(spec, name, { reset = false, key, recipe, info } = {}) {
   let S;
   try { S = createStream(spec); } catch (e) { toast(message(e.message), 'error'); return false; }
   if (!S.V.length) { toast(L('Sonuç boş: düğüm kalmadı.', 'Empty result: no nodes left.'), 'error'); return false; }
-  if (reset) { app.layers = []; app.cur = -1; app.cache.clear(); app.clusters = []; app.form = {}; cancel(); }
-  app.layers = app.layers.slice(0, app.cur + 1);
+  if (reset && !key) clear();
+  app.layers.splice(app.cur + 1).forEach((l) => core.drop(l.key));
   const full = { ...toSpec(S), timeFormat: spec.timeFormat || (reset ? 'number' : layer()?.spec.timeFormat) || 'number' };
-  app.layers.push({ key: `k${++seq}`, name, spec: full, S });
+  app.layers.push({ key: key || `k${++seq}`, name, spec: full, S, recipe, info });
   app.cur = app.layers.length - 1;
   const T = S.T; app.t = T[0].b + (last(T[T.length - 1], S.discrete) - T[0].b) / 2;
   if (S.discrete) app.t = Math.round(app.t);
   if (S.clipped) toast(L(`${S.clipped} bağlantı, uçlarının mevcut olduğu zamana kırpıldı.`, `${S.clipped} links were clipped to their endpoints' presence.`));
-  if (reset) {
+  if (reset && !recipe) {
     // Düğüm tablosundaki grup sütunu hazır bir küme ailesidir.
     const g = new Map();
     for (const [v, k] of S.group) { if (!g.has(k)) g.set(k, {}); g.get(k)[v] = full.nodes.find((n) => n.id === v).times || full.T; }
     app.clusters = [...g].slice(0, 40).map(([name, set]) => ({ name, set }));
   }
   return true;
+}
+/** Çekirdekteki büyük akışı katman yapar: arayüze yalnız en bağlı düğümlerin alt akışı gelir. */
+async function adopt(key, name, info, recipe, o = {}) {
+  const src = { key, recipe, info }, fits = info.intervals <= BIG.rows && info.nodes <= 5000;
+  const spec = await core.run(src, fits ? 'spec' : 'view', {});
+  if (fits) core.drop(key);
+  return push({ ...spec, timeFormat: o.timeFormat || layer()?.spec.timeFormat }, name, { ...o, ...(fits ? {} : src) });
 }
 const go = (tab) => { app.tab = tab; render(); document.querySelector('main')?.scrollTo(0, 0); };
 
@@ -133,14 +130,14 @@ function viewData() {
   const drop = h('div', { class: 'drop' }, icon('upload', 34), h('h2', null, L('Verinizi buraya bırakın', 'Drop your data here')),
     h('p', null, L('Excel, CSV ya da JSON. Her satır bir bağlantı: iki düğüm, başlangıç ve bitiş. Dosya bilgisayarınızdan çıkmaz.', 'Excel, CSV or JSON. One link per row: two nodes, a start and an end. The file never leaves your computer.')),
     h('div', { class: 'actions' }, button(L('Dosya seç', 'Choose file'), () => file.click(), { kind: 'filled' }), button(L('Tablo yapıştır', 'Paste table'), pasteSheet, { kind: 'tinted' })), file);
-  const S = l?.S;
+  const S = l?.S, I = l?.info;
   return [drop,
     S && group(L('Etkin akış', 'Active stream'), [
-      kv(L('Ad', 'Name'), l.name), kv(L('Zaman aralığı', 'Time span'), `${fmt(S.T[0].b)} – ${fmt(last(S.T[S.T.length - 1], S.discrete))}`), kv(L('Zaman türü', 'Time type'), S.discrete ? L('Ayrık', 'Discrete') : L('Sürekli', 'Continuous')),
-      kv(L('Düğüm', 'Nodes'), num(S.V.length)), kv(L('Bağlı çift', 'Linked pairs'), num(S.links.length)), kv(L('Bağlantı aralığı', 'Link intervals'), num(S.links.reduce((s, x) => s + x.times.length, 0))),
+      kv(L('Ad', 'Name'), l.name), I && h('div', { class: 'row block' }, h('p', null, bigNote())), kv(L('Zaman aralığı', 'Time span'), `${fmt(S.T[0].b)} – ${fmt(last(S.T[S.T.length - 1], S.discrete))}`), kv(L('Zaman türü', 'Time type'), S.discrete ? L('Ayrık', 'Discrete') : L('Sürekli', 'Continuous')),
+      kv(L('Düğüm', 'Nodes'), num(I ? I.nodes : S.V.length)), kv(L('Bağlı çift', 'Linked pairs'), num(I ? I.links : S.links.length)), kv(L('Bağlantı aralığı', 'Link intervals'), num(I ? I.intervals : S.links.reduce((s, x) => s + x.times.length, 0))),
       kv(L('Tür', 'Kind'), [S.bipartite && L('iki parçalı', 'bipartite'), S.directed && L('yönlü', 'directed'), S.weighted && L('bağlantı ağırlıklı', 'link-weighted'), S.nodeWeighted && L('düğüm ağırlıklı', 'node-weighted')].filter(Boolean).join(', ') || L('yalın', 'plain')),
       kv(L('Tablo türleri', 'Table types'), codes().join(' + ')),
-      h('div', { class: 'row actions-row' }, button('JSON', () => save(`${slug(l.name)}.json`, JSON.stringify({ name: l.name, ...l.spec }, null, 1), 'application/json'), { kind: 'plain', icon: 'down' }),
+      I ? h('div', { class: 'row actions-row' }, fullCSV('intervals', L('Bağlantı aralıkları', 'Link intervals')), fullCSV('nodes', L('Düğüm ölçüleri', 'Node measures')), fullCSV('links', L('Bağlantı ölçüleri', 'Link measures'))) : h('div', { class: 'row actions-row' }, button('JSON', () => save(`${slug(l.name)}.json`, JSON.stringify({ name: l.name, ...l.spec }, null, 1), 'application/json'), { kind: 'plain', icon: 'down' }),
         ['links', 'nodes', 'time'].map((k, i) => button(`${codes()[i]}.csv`, () => save(`${slug(l.name)}-${codes()[i]}.csv`, specToCSV(l.spec, show)[k]), { kind: 'plain', icon: 'down', title: L(`${codeName(codes()[i])} tablosunu indir`, `Download the ${codeName(codes()[i])}`) })))]),
     group(L('Örnekler', 'Examples'), EXAMPLES.map((x) => rowButton(L(...x.name), L(...x.note), () => openExample(x)))),
     group(L('Veri biçimi', 'Data format'), [
@@ -150,6 +147,14 @@ function viewData() {
         h('p', null, L('Boş bitiş “hâlâ sürüyor” demektir. Zamanlar sayı ya da tarih (2001-05-01, 01.05.2001, 2001-05) olabilir. Tek zaman sütunu varsa bağlantı anlıktır; hiç zaman sütunu yoksa ağ durağandır. Başlıksız “t u v” ve “b e u v” dosyaları da tanınır.', 'An empty end means “still ongoing”. Times may be numbers or dates (2001-05-01, 01.05.2001, 2001-05). With a single time column links are instantaneous; with none the network is static. Header-less “t u v” and “b e u v” files are recognised too.'))),
       h('div', { class: 'row block' }, h('p', null, L('Düğüm, zaman ve ağırlık tabloları isteğe bağlıdır. Hepsini birlikte bırakın ya da tek bir Excel dosyasında ayrı sayfalara koyun.', 'Node, time and weight tables are optional. Drop them together or put them on separate sheets of one Excel file.')), h('pre', null, 'id,baslangic,bitis,agirlik,taraf,grup\nA,1995-01-01,,3,ust,Kuzey'))])];
 }
+const bigNote = () => L(`Büyük veri kipi. Bütün ölçüler verinin tamamından kesin olarak hesaplanır. Çizim en çok bağlı ${num(Math.min(300, layer().S.V.length))} düğümü, tablolar ilk ${num(BIG.table)} satırı gösterir; tam tablolar CSV olarak iner.`, `Big data mode. Every measure is computed exactly from all of the data. The drawing shows the ${num(Math.min(300, layer().S.V.length))} most linked nodes and tables show the first ${num(BIG.table)} rows; full tables download as CSV.`);
+/** Satır sınırı olmayan tablo; metne çevrilmeden doğrudan dosyaya yazılır. */
+const fullCSV = (what, title) => button(`${title} (CSV)`, async (e) => {
+  const b = e?.currentTarget; if (b) b.disabled = true;
+  try { save(`${slug(layer().name)}-${what}.csv`, new Blob([await run('csv', { table: what }, null, { bytes: true })], { type: 'text/csv' })); } catch (x) { if (!x.stopped) toast(message(x.message), 'error'); }
+  if (b) b.disabled = false;
+}, { kind: 'plain', icon: 'down' });
+const partial = (what, title, total) => big() && h('div', { class: 'part' }, h('p', { class: 'foot' }, L(`En büyük ${num(Math.min(total, BIG.table))} satır gösteriliyor, toplam ${num(total)}.`, `Showing the top ${num(Math.min(total, BIG.table))} of ${num(total)} rows.`)), fullCSV(what, L('Tamamını indir', 'Download all')));
 /** Akışın sözlükteki tablo kodları: [bağlantı, düğüm, zaman]. */
 const codes = () => specToCSV(layer().spec, show).codes;
 function glossary() {
@@ -179,6 +184,7 @@ function pasteSheet() {
 }
 /** Dosya → [{ name, text }] ya da Excel sayfa sayfa [{ name, sheet, tab }]. */
 async function readFile(f) {
+  if (f.size > BIG.bytes && !/\.(xlsx|json)$/i.test(f.name)) return [await headOf(f)];
   const buf = await f.arrayBuffer(), head = new Uint8Array(buf.slice(0, 4));
   if (head[0] === 0x50 && head[1] === 0x4b) return (await readXLSX(buf)).map((s) => ({ name: f.name, sheet: s.name, tab: toTable(s.rows) }));
   if (head[0] === 0xd0 && head[1] === 0xcf) throw new Error(L('Eski .xls ya da parolalı dosya açılamıyor. Excel’de “Farklı Kaydet” ile parolasız .xlsx olarak kaydedin.', 'Old .xls or password-protected files cannot be opened. Save as .xlsx without a password in Excel.'));
@@ -186,12 +192,20 @@ async function readFile(f) {
   if (text.includes('\uFFFD')) text = new TextDecoder('windows-1254').decode(buf);
   return [{ name: f.name, text }];
 }
+/** Büyük metin dosyasının ilk 256 KB'ı: sütunları tanımak için yeter; gerisini çekirdek doğrudan dosyadan okur. */
+async function headOf(f) {
+  const u8 = new Uint8Array(await f.slice(0, 262144).arrayBuffer()), cut = u8.lastIndexOf(10) + 1 || u8.length, part = u8.subarray(0, cut);
+  let text = new TextDecoder('utf-8').decode(part), encoding;
+  if (text.includes('\uFFFD')) text = new TextDecoder(encoding = 'windows-1254').decode(part);
+  const tab = splitTable(text);
+  return { name: f.name, tab, blob: f, encoding, rows: Math.round((tab.rows.length / cut) * f.size) };
+}
 async function readFiles(files) {
   if (!files.length) return;
   try { importText((await Promise.all(files.map(readFile))).flat()); } catch (e) { toast(message(e.message), 'error'); }
 }
 /** Okunan sayfa ve dosyaları tablo türleriyle eşler. */
-const tablesOf = (files) => classify(files.map((f) => ({ name: f.sheet || f.name.replace(/\.\w+$/, ''), file: f.sheet && f.name, title: f.name.replace(/\.\w+$/, ''), tab: f.tab || splitTable(f.text) })));
+const tablesOf = (files) => classify(files.map((f) => ({ name: f.sheet || f.name.replace(/\.\w+$/, ''), file: f.sheet && f.name, title: f.name.replace(/\.\w+$/, ''), tab: f.tab || splitTable(f.text), blob: f.blob, encoding: f.encoding, count: f.rows })));
 function importText(files) {
   try {
     const j = files.find((f) => /^\s*\{/.test(f.text || ''));
@@ -229,7 +243,7 @@ function importSheet(tables) {
     return group(tables.length > 1 ? t.name : L('Tablo', 'Table'), [
       h('div', { class: 'table-scroll' }, h('table', null, tab.header && h('thead', null, h('tr', null, tab.header.map((c) => h('th', null, c)))), h('tbody', null, tab.rows.slice(0, tables.length > 1 ? 3 : 5).map((r) => h('tr', null, r.map((c) => h('td', null, c))))))),
       field(L('Tablo türü', 'Table type'), select(KINDS(), t.kind, (v) => { t.kind = v; t.roles = v === 'skip' ? {} : guessRoles(tab, v === 'weights' ? (guessRoles(tab, 'links').v !== undefined ? 'links' : 'nodes') : v); draw(); }), h('span', { 'data-code': i })),
-      t.kind !== 'skip' && h('details', { class: 'map', open: tables.length === 1 }, h('summary', { class: 'row' }, L('Sütunları eşleştir', 'Map columns')), ROLES()[t.kind].map(pick))], L(`${num(tab.rows.length)} satır`, `${num(tab.rows.length)} rows`));
+      t.kind !== 'skip' && h('details', { class: 'map', open: tables.length === 1 }, h('summary', { class: 'row' }, L('Sütunları eşleştir', 'Map columns')), ROLES()[t.kind].map(pick))], t.count ? L(`Yaklaşık ${num(t.count)} satır`, `About ${num(t.count)} rows`) : L(`${num(tab.rows.length)} satır`, `${num(tab.rows.length)} rows`));
   };
   const draw = () => { box.replaceChildren(...tables.map(one)); say(); };
   draw();
@@ -241,8 +255,9 @@ function importSheet(tables) {
       toggle(L('Ayrık zaman', 'Discrete time'), o.discrete, (v) => { o.discrete = v; }, L('Zaman tam sayılardan oluşur, [2,4] üç andır', 'Time is made of integers, [2,4] is three instants'))]),
     what,
     group(L('Gözlem aralığı T', 'Observation span T'), [field(L('Başlangıç', 'Start'), input('', (v) => { o.from = v; }, { placeholder: tables.some((t) => t.kind === 'time') ? L('zaman tablosundan', 'from the time table') : L('verideki ilk an', 'first time in data') })), field(L('Bitiş', 'End'), input('', (v) => { o.to = v; }, { placeholder: tables.some((t) => t.kind === 'time') ? L('zaman tablosundan', 'from the time table') : L('verideki son an', 'last time in data') }))], L('T bütün ölçülerin paydasındadır. Gözlem veriden önce başladıysa ya da sonra bittiyse elle yazın.', 'T is the denominator of every measure. Enter it if observation started before or ended after the data.')), err],
-  [{ label: L('Aktar', 'Import'), run: (close) => {
+  [{ label: L('Aktar', 'Import'), run: async (close) => {
     try {
+      if (used().some((t) => t.blob) || used().reduce((s, t) => s + t.tab.rows.length, 0) > BIG.rows) return await importBig(used(), o, name, close, box);
       const kinds = { bipartite: o.bipartite, directed: o.directed, discrete: o.discrete }, auto = tablesToSpec(used(), kinds), Ts = [auto.spec.T].flat();
       const T = o.from || o.to ? [o.from ? parse(o.from) : Ts[0], o.to ? parse(o.to) : Ts[Ts.length - 1]] : undefined;
       if (T && T[1] < T[0]) throw new Error(L('T bitişi başlangıcından önce', 'T ends before it starts'));
@@ -251,6 +266,28 @@ function importSheet(tables) {
     } catch (e) { err.textContent = message(e.message); err.hidden = false; err.scrollIntoView({ block: 'end' }); }
   } }]);
 }
+
+/** Büyük tabloları çekirdeğe akıtır. */
+async function importBig(tables, o, name, close, box) {
+  if (tables.some((t) => t.kind === 'weights')) throw new Error(L('Ayrı ağırlık tablosu büyük veride okunamıyor; ağırlığı bağlantı tablosuna sütun olarak ekleyin.', 'A separate weight table cannot be read with big data; add the weight as a column of the link table.'));
+  const esc = (x) => (/["\t\n]/.test(x ?? '') ? `"${x.replace(/"/g, '""')}"` : x ?? '');
+  const options = { bipartite: o.bipartite, directed: o.directed, discrete: o.discrete };
+  if (o.from && o.to) options.T = [parse(o.from), parse(o.to)];
+  else if (o.from || o.to) throw new Error(L('Büyük veride gözlem aralığının iki ucunu da yazın ya da ikisini de boş bırakın.', 'With big data, enter both ends of the observation span or leave both empty.'));
+  if (options.T && options.T[1] < options.T[0]) throw new Error(L('T bitişi başlangıcından önce', 'T ends before it starts'));
+  const rank = { time: 0, nodes: 1, links: 2 };
+  const source = { options, tables: [...tables].sort((a, b) => rank[a.kind] - rank[b.kind]).map((t) => (t.blob ? { kind: t.kind, roles: { ...t.roles }, delim: t.tab.delim, header: !!t.tab.header, blob: t.blob, encoding: t.encoding }
+    : { kind: t.kind, roles: { ...t.roles }, delim: '\t', header: false, blob: new Blob(chunks(t.tab.rows, (r) => `${r.map(esc).join('\t')}\n`)) })) };
+  const bar = h('i'), wait = h('div', { class: 'wait' }, h('span', { class: 'spinner' }), h('span', null, L('Veri okunuyor', 'Reading data')), h('div', { class: 'progress' }, bar));
+  const old = [...box.childNodes], key = `k${++seq}`;
+  box.replaceChildren(wait);
+  clear();
+  try {
+    const { info, report } = await core.open(key, source, (p) => { bar.style.width = `${p * 100}%`; });
+    if (await adopt(key, name, info, { source }, { reset: true, timeFormat: report.timeFormat })) { close(); go('stream'); if (report.warnings.length) toast(message(report.warnings.join(' ')), 'error'); }
+  } catch (e) { box.replaceChildren(...old); render(); throw e; }
+}
+function chunks(rows, f) { const out = []; for (let i = 0; i < rows.length; i += 5000) out.push(rows.slice(i, i + 5000).map(f).join('')); return out; }
 
 // ── Akış ──────────────────────────────────────────────────────────────────
 
@@ -265,7 +302,18 @@ function viewStream() {
     app.t = t; if (move) view.setTime(t);
     slider.value = t; slider.style.setProperty('--p', `${((t - a) / (b - a || 1)) * 100}%`); when.textContent = fmt(t, (b - a) / 400);
     const I = instant(S, t); gv.show(I);
-    facts.replaceChildren(tile(L('Düğüm', 'Nodes'), I.nodes.length), tile(L('Bağlantı', 'Links'), I.links.length), tile(L('Yoğunluk δ(t)', 'Density δ(t)'), I.density), tile(L('Ort. derece', 'Avg. degree'), I.dExp), tile(L('Geçişlilik', 'Transitivity'), I.cc));
+    if (big()) { exact(t); return; }
+    say(I);
+  };
+  const say = (I) => facts.replaceChildren(tile(L('Düğüm', 'Nodes'), I.nodes.length ?? I.nodes), tile(L('Bağlantı', 'Links'), I.links.length ?? I.links), tile(L('Yoğunluk δ(t)', 'Density δ(t)'), I.density), tile(L('Ort. derece', 'Avg. degree'), I.dExp), tile(L('Geçişlilik', 'Transitivity'), I.cc));
+  // Büyük veride anlık ölçüler bütün akıştan, sırayla ve yalnız son istenen an için gelir.
+  let want = null, busy = false;
+  const exact = async (t) => {
+    want = t;
+    if (busy) return;
+    busy = true;
+    while (want !== null && facts.isConnected) { const x = want; want = null; try { const I = await run('instant', { t: x, cap: 0 }); if (facts.isConnected) say(I); } catch { break; } }
+    busy = false;
   };
   const play = button('', () => (player ? stop() : start()), { kind: 'round filled', icon: 'play', title: L('Oynat', 'Play') });
   const face = (n, t) => { play.replaceChildren(icon(n, 18)); play.title = t; play.setAttribute('aria-label', t); };
@@ -277,7 +325,7 @@ function viewStream() {
     player = requestAnimationFrame(tick);
   };
   requestAnimationFrame(() => at(app.t, true));
-  return [card(null, view.el, h('div', { class: 'scrub' }, play, slider, when), h('p', { class: 'foot' }, L('Noktalı çizgi düğümün mevcut olduğu, mavi çizgi iki düğümün bağlı olduğu zamandır. Zamanı seçmek için dokunun, kaydırmak için sürükleyin.', 'Dotted lines show node presence, blue lines show when two nodes are linked. Tap to choose a time, drag to pan.'), S.nodeWeighted && L(' Gri şeridin kalınlığı düğüm ağırlığıdır.', ' The grey band shows node weight.')),
+  return [big() && h('p', { class: 'foot' }, bigNote()), card(null, view.el, h('div', { class: 'scrub' }, play, slider, when), h('p', { class: 'foot' }, L('Noktalı çizgi düğümün mevcut olduğu, mavi çizgi iki düğümün bağlı olduğu zamandır. Zamanı seçmek için dokunun, kaydırmak için sürükleyin.', 'Dotted lines show node presence, blue lines show when two nodes are linked. Tap to choose a time, drag to pan.'), S.nodeWeighted && L(' Gri şeridin kalınlığı düğüm ağırlığıdır.', ' The grey band shows node weight.')),
       S.bipartite && h('div', { class: 'actions' }, SIDES().map(([k, t]) => button(t, projectionSheet(k, t), { kind: 'tinted' })))),
     card(L('Seçilen andaki çizge Gₜ', 'Graph at the selected time Gₜ'), S.bipartite && legend([[L('üst düğüm', 'top node'), 0], [L('alt düğüm', 'bottom node'), 1]]), gv.el, facts)];
 }
@@ -290,7 +338,7 @@ function viewMeasures() {
   const S = layer().S, items = [['global', L('Akış', 'Stream')], ['time', L('Zaman', 'Time')], ['nodes', L('Düğümler', 'Nodes')], ['links', L('Bağlantılar', 'Links')]];
   if (S.weighted || S.nodeWeighted || S.bipartite || S.directed) items.push(['ext', L('Uzantı', 'Extension')]);
   if (!items.some(([k]) => k === app.sub.measures)) app.sub.measures = 'global';
-  return [sub('measures', items, L('Ölçü düzeyi', 'Measure level')), later('overview', null, (r) => ({ global: () => globalTiles(r.metrics, r.bipartite?.m), time: () => timeCharts(r.series, r.weightSeries), nodes: () => nodeTable(r), links: () => linkTable(r), ext: () => extension(r) })[app.sub.measures]())];
+  return [sub('measures', items, L('Ölçü düzeyi', 'Measure level')), later('overview', null, (r) => ({ global: () => globalTiles(r.metrics, r.bipartite?.m), time: () => timeCharts(r.series, r.weightSeries, r), nodes: () => nodeTable(r), links: () => linkTable(r), ext: () => extension(r) })[app.sub.measures]())];
 }
 function globalTiles(m, bip) {
   const sec = (t, xs) => [h('h3', { class: 'sec' }, t), h('div', { class: 'tiles' }, xs.filter(Boolean))];
@@ -318,28 +366,29 @@ function globalTiles(m, bip) {
     group(null, [kv(L('Bağlantı akışı mı (düğümler hep mevcut)', 'Link stream (nodes always present)'), num(m.isLinkStream)), kv(L('Çizge eşdeğeri mi (hiç değişmiyor)', 'Graph-equivalent (no dynamics)'), num(m.isGraphEquivalent))], L('Bir ölçünün tanımı için üstüne dokunun. [1] Latapy, Viard, Magnien 2018. [2] Latapy, Magnien, Viard 2021.', 'Tap a measure for its definition. [1] Latapy, Viard, Magnien 2018. [2] Latapy, Magnien, Viard 2021.'))];
 }
 const toTime = (t) => { app.t = layer().S.discrete ? Math.round(t) : t; go('stream'); };
-function timeCharts(series, ws) {
+function timeCharts(series, ws, r) {
   const f = (t) => fmt(t), one = (key, title, max) => card(title, stepChart(series, key, { fmt: f, max, label: title, onTime: toTime }));
-  return [h('div', { class: 'charts' }, one('nodes', L('Mevcut düğüm |Vₜ|', 'Nodes present |Vₜ|')), one('links', L('Etkin bağlantı |Eₜ|', 'Active links |Eₜ|')), one('dExp', L('Beklenen derece d̂(t)', 'Expected degree d̂(t)')), one('density', L('Yoğunluk δ(t)', 'Density δ(t)'), 1), one('cc', L('Geçişlilik cc(t)', 'Transitivity cc(t)'), 1), one('ccMean', L('Ortalama kümelenme cc(Gₜ)', 'Mean clustering cc(Gₜ)'), 1),
+  return [r.binned && h('div', { class: 'part' }, h('p', { class: 'foot' }, L(`Akış ${num(r.cells)} kez değişiyor. Eğriler ${num(series.length)} eşit süreli dilimin tam ortalamalarıdır.`, `The stream changes ${num(r.cells)} times. The curves are exact means over ${num(series.length)} equal time slices.`)), fullCSV('series', L('Bütün anlar', 'All instants'))), h('div', { class: 'charts' }, one('nodes', L('Mevcut düğüm |Vₜ|', 'Nodes present |Vₜ|')), one('links', L('Etkin bağlantı |Eₜ|', 'Active links |Eₜ|')), one('dExp', L('Beklenen derece d̂(t)', 'Expected degree d̂(t)')), one('density', L('Yoğunluk δ(t)', 'Density δ(t)'), 1), one('cc', L('Geçişlilik cc(t)', 'Transitivity cc(t)'), 1), one('ccMean', L('Ortalama kümelenme cc(Gₜ)', 'Mean clustering cc(Gₜ)'), 1),
       ws && [layer().S.weighted && [['weight', L('Ortalama bağlantı ağırlığı ω(t)', 'Mean link weight ω(t)')], ['strength', L('Ortalama güç s(t)', 'Mean strength s(t)')], ['tr', L('Ağırlıklı geçişlilik (çarpım)', 'Weighted transitivity (product)')]], layer().S.nodeWeighted && [['nodeWeight', L('Ortalama düğüm ağırlığı', 'Mean node weight')]]].filter(Boolean).flat().map(([k, t]) => card(t, stepChart(ws, k, { fmt: f, label: t, onTime: toTime })))),
-    card(L('Bütün anlar', 'All instants'), table([{ key: 'b', label: L('Başlangıç', 'Start'), num: 1, fmt: (x) => fmt(x) }, { key: 'e', label: L('Bitiş', 'End'), num: 1, fmt: (x) => fmt(x) }, ...[['nodes', '|Vₜ|'], ['links', '|Eₜ|'], ['k', 'kₜ'], ['l', 'lₜ'], ['d', 'd(t)'], ['dExp', 'd̂(t)'], ['density', 'δ(t)'], ['cc', 'cc(t)'], ['ccMean', 'cc(Gₜ)']].map(([key, label]) => ({ key, label, num: 1 }))], series, { name: 'zaman', search: false, onRow: (r) => toTime((r.b + r.e) / 2) })),
+    card(r.binned ? L('Zaman dilimleri', 'Time slices') : L('Bütün anlar', 'All instants'), table([{ key: 'b', label: L('Başlangıç', 'Start'), num: 1, fmt: (x) => fmt(x) }, { key: 'e', label: L('Bitiş', 'End'), num: 1, fmt: (x) => fmt(x) }, ...[['nodes', '|Vₜ|'], ['links', '|Eₜ|'], ['k', 'kₜ'], ['l', 'lₜ'], ['d', 'd(t)'], ['dExp', 'd̂(t)'], ['density', 'δ(t)'], ['cc', 'cc(t)'], ['ccMean', 'cc(Gₜ)']].map(([key, label]) => ({ key, label, num: 1 }))], series, { name: 'zaman', search: false, onRow: (r) => toTime((r.b + r.e) / 2) })),
     h('p', { class: 'foot' }, L('Eğride bir ana dokunursanız Akış ekranı o anda açılır.', 'Tap a chart to open the Stream view at that time.'))];
 }
-const nodeCol = () => ({ key: 'id', label: L('Düğüm', 'Node'), fmt: (x) => layer().S.label.get(x) || x });
+const nodeCol = () => ({ key: 'id', label: L('Düğüm', 'Node'), fmt: (x, r) => r?.label || layer().S.label.get(x) || x });
+const sideOf = (id, x) => ((x?.side || layer().S.side.get(id)) === 'top' ? L('üst', 'top') : L('alt', 'bottom'));
 function nodeTable(r) {
-  const S = layer().S, rows = [...r.nodes].map(([id, m]) => ({ id, side: S.side.get(id) === 'top' ? L('üst', 'top') : L('alt', 'bottom'), ...m, ...(r.weighted ? { strength: r.weighted.n.get(id).strength } : {}), ...(r.nodeWeight ? { nodeWeight: r.nodeWeight.node.get(id).mean } : {}), ...(r.directed ? r.directed.n.get(id) : {}) }));
+  const S = layer().S, rows = [...r.nodes].map(([id, m]) => ({ id, ...m, side: sideOf(id, m), ...(r.weighted ? { strength: r.weighted.n.get(id).strength } : {}), ...(r.nodeWeight ? { nodeWeight: r.nodeWeight.node.get(id).mean } : {}), ...(r.directed ? r.directed.n.get(id) : {}) }));
   const cols = [nodeCol(), S.bipartite && { key: 'side', label: L('Taraf', 'Side') }, { key: 'n', label: 'nᵥ', num: 1, title: L('Mevcudiyet oranı |Tᵥ|/|T|', 'Presence ratio |Tᵥ|/|T|') }, { key: 'degree', label: L('Derece', 'Degree'), num: 1, title: 'd(v) = |N(v)| / |T|' }, { key: 'expDegree', label: L('Bekl. derece', 'Exp. degree'), num: 1, title: 'd̂(v)' }, { key: 'density', label: L('Yoğunluk', 'Density'), num: 1, title: 'δ(v)' }, { key: 'cc', label: L('Kümelenme', 'Clustering'), num: 1, title: 'cc(v)' }, { key: 'ccMeanPresent', label: L('Ort. anlık küm.', 'Mean inst. cc'), num: 1, title: '∫ ccₜ(v)/|Tᵥ| dt' }, r.weighted && { key: 'strength', label: L('Güç', 'Strength'), num: 1, title: 's(v)' }, r.nodeWeight && { key: 'nodeWeight', label: L('Ağırlık', 'Weight'), num: 1, title: 'ω(v) = ∫ω(t,v)dt / |T|' }, ...(r.directed ? [['dOut', 'd⁺'], ['dIn', 'd⁻']].map(([key, label]) => ({ key, label, num: 1 })) : [])].filter(Boolean);
-  return card(L('Düğüm ölçüleri', 'Node measures'), table(cols, rows, { name: 'dugumler', sort: { key: 'degree', dir: -1 } }));
+  return card(L('Düğüm ölçüleri', 'Node measures'), partial('nodes', '', layer().info?.nodes), table(cols, rows, { name: 'dugumler', sort: { key: 'degree', dir: -1 } }));
 }
 function linkTable(r) {
-  return card(L('Bağlantı ölçüleri', 'Link measures'), table([{ key: 'u', label: L('Birinci', 'First') }, { key: 'v', label: L('İkinci', 'Second') }, { key: 'presence', label: L('Süre', 'Duration'), num: 1, title: '|Tᵤᵥ|' }, { key: 'm', label: 'mᵤᵥ', num: 1, title: '|Tᵤᵥ|/|T|' }, { key: 'density', label: L('Yoğunluk', 'Density'), num: 1, title: 'δ(uv)' }, { key: 'uniformity', label: L('Tekdüzelik', 'Uniformity'), num: 1, title: '⋓(u,v)' }, ...(layer().S.weighted ? [{ key: 'weight', label: L('Ort. ağırlık', 'Mean weight'), num: 1, title: 'ω(uv) = ∫ω(t,uv)dt / |T|' }, { key: 'wMin', label: 'ω min', num: 1 }, { key: 'wMax', label: 'ω max', num: 1 }] : [])].filter(Boolean), r.links, { name: 'baglantilar', sort: { key: 'presence', dir: -1 } }));
+  return card(L('Bağlantı ölçüleri', 'Link measures'), partial('links', '', layer().info?.links), table([{ key: 'u', label: L('Birinci', 'First') }, { key: 'v', label: L('İkinci', 'Second') }, { key: 'presence', label: L('Süre', 'Duration'), num: 1, title: '|Tᵤᵥ|' }, { key: 'm', label: 'mᵤᵥ', num: 1, title: '|Tᵤᵥ|/|T|' }, { key: 'density', label: L('Yoğunluk', 'Density'), num: 1, title: 'δ(uv)' }, { key: 'uniformity', label: L('Tekdüzelik', 'Uniformity'), num: 1, title: '⋓(u,v)' }, ...(layer().S.weighted ? [{ key: 'weight', label: L('Ort. ağırlık', 'Mean weight'), num: 1, title: 'ω(uv) = ∫ω(t,uv)dt / |T|' }, { key: 'wMin', label: 'ω min', num: 1 }, { key: 'wMax', label: 'ω max', num: 1 }] : [])].filter(Boolean), r.links, { name: 'baglantilar', sort: { key: 'presence', dir: -1 } }));
 }
 function extension(r) {
   const out = [], tiles = (xs) => h('div', { class: 'tiles' }, xs);
   if (r.bipartite) {
     const m = r.bipartite.m;
     out.push(h('h3', { class: 'sec' }, L('İki parçalı', 'Bipartite')), tiles([tile(L('Üst düğüm', 'Top nodes'), m.nTop, 'n⊤'), tile(L('Alt düğüm', 'Bottom nodes'), m.nBottom, 'n⊥'), tile(L('Üst ort. derece', 'Top avg. degree'), m.dTop, 'd⊤'), tile(L('Alt ort. derece', 'Bottom avg. degree'), m.dBottom, 'd⊥'), tile(L('İki parçalı yoğunluk', 'Bipartite density'), m.density, 'δ = m·|T| / Σ|Tᵤ∩Tᵥ|', L('Bir üst ve bir alt düğüm birlikte mevcutken bağlı olma olasılığı. [2] bölüm 3', 'Probability that a top and a bottom node present together are linked. [2] section 3')), tile(L('Geçişlilik', 'Transitivity'), m.tr, '|⋈| / |N|', L('a-b-c-d yollarından a ile d’si de bağlı olanların payı. [2] bölüm 3', 'Share of a-b-c-d paths whose ends are also linked. [2] section 3'))]),
-      card(L('Jaccard kümelenmesi ve artıklık', 'Jaccard clustering and redundancy'), later('bipartiteNode', null, (N) => table([nodeCol(), { key: 'side', label: L('Taraf', 'Side') }, { key: 'ccJaccard', label: 'cc(v)', num: 1, title: L('Jaccard tabanlı', 'Jaccard based') }, { key: 'redundancy', label: 'rc(v)', num: 1, title: L('Komşu çiftlerinden, v dışında ortak komşusu olanların payı', 'Share of neighbour pairs with another common neighbour') }], [...N].map(([id, x]) => ({ id, side: layer().S.side.get(id) === 'top' ? L('üst', 'top') : L('alt', 'bottom'), ...x })), { name: 'iki-parcali', sort: { key: 'redundancy', dir: -1 } }), { ask: L('Komşuların komşuları üzerinden hesaplanır.', 'Computed over neighbours of neighbours.') })),
+      card(L('Jaccard kümelenmesi ve artıklık', 'Jaccard clustering and redundancy'), later('bipartiteNode', null, (N) => table([nodeCol(), { key: 'side', label: L('Taraf', 'Side') }, { key: 'ccJaccard', label: 'cc(v)', num: 1, title: L('Jaccard tabanlı', 'Jaccard based') }, { key: 'redundancy', label: 'rc(v)', num: 1, title: L('Komşu çiftlerinden, v dışında ortak komşusu olanların payı', 'Share of neighbour pairs with another common neighbour') }], [...N].map(([id, x]) => ({ id, ...x, side: sideOf(id, x) })), { name: 'iki-parcali', sort: { key: 'redundancy', dir: -1 } }), { ask: L('Komşuların komşuları üzerinden hesaplanır.', 'Computed over neighbours of neighbours.') })),
       card([h('h3', null, L('Çiftlerin ortaklığı', 'Pair overlap')), select([['top', L('Üst düğümler', 'Top nodes')], ['bottom', L('Alt düğümler', 'Bottom nodes')]], app.form.jac ||= 'top', (x) => { app.form.jac = x; render(); })], h('p', { class: 'foot' }, L('Jaccard, ortak komşulukların birleşik komşuluğa oranıdır; çok bağlantılı düğümün büyüklük etkisini giderir.', 'Jaccard is the shared neighbourhood over the joint one; it removes the size effect of highly linked nodes.')), later('jaccardPairs', { side: app.form.jac }, (x) => table([{ key: 'u', label: L('Birinci', 'First') }, { key: 'v', label: L('İkinci', 'Second') }, { key: 'jaccard', label: 'Jaccard cc(uv)', num: 1 }, { key: 'common', label: L('Ort. ortak komşu', 'Mean common'), num: 1, title: '∫|Nₜ(u)∩Nₜ(v)|dt / |T|' }], x, { name: 'jaccard', sort: { key: 'jaccard', dir: -1 } }))),
       card(L('Beşli kümelenme cc*', 'Quintuplet clustering cc*'), later('bipartiteFive', null, (x) => [tiles([tile(L('Beşli geçişlilik', 'Quintuplet transitivity'), x.tr, 'a-b-c-d-e, f')]), table([nodeCol(), { key: 'cc', label: 'cc*(v)', num: 1 }], [...x.node].map(([id, cc]) => ({ id, cc })), { name: 'cc-yildiz', sort: { key: 'cc', dir: -1 } })], { ask: L('Bütün beş düğümlü yolları sayar; yoğun veride uzun sürebilir.', 'Counts all five-node paths; can take long on dense data.') })));
   }
@@ -373,6 +422,7 @@ function extension(r) {
 // ── Yapı ──────────────────────────────────────────────────────────────────
 
 const ivText = (r) => `${r.openLeft ? ']' : '['}${fmt(r.b)}, ${fmt(r.e)}${r.openRight ? '[' : ']'}`;
+const brief = (xs) => (xs.length > 40 ? `${xs.slice(0, 40).join(', ')} … (+${num(xs.length - 40)})` : xs.join(', '));
 const box = (r) => Object.fromEntries(r.nodes.map((v) => [v, [[r.b, r.e]]]));
 function withStream(build, height = 340) {
   const v = newStream(height, { onTime: (t) => { app.t = t; } }).set(layer().S);
@@ -381,7 +431,7 @@ function withStream(build, height = 340) {
 /** Kümeleri listeler; seçilen satır çizimde boyanır. */
 function clusterList(v, rows, name) {
   const cols = [{ key: 'names', label: L('Düğümler', 'Nodes') }, { key: 'size', label: L('Boyut', 'Size'), num: 1 }, { key: 'iv', label: L('Zaman', 'Time') }, { key: 'dur', label: L('Süre', 'Duration'), num: 1 }];
-  const data = rows.map((r) => ({ ...r, names: r.nodes.join(', '), size: r.nodes.length, iv: ivText(r), dur: r.e - r.b + (layer().S.discrete ? 1 : 0) }));
+  const data = rows.map((r) => ({ ...r, names: brief(r.nodes), size: r.nodes.length, iv: ivText(r), dur: r.e - r.b + (layer().S.discrete ? 1 : 0) }));
   const top = [...data].sort((a, b) => b.size - a.size || b.dur - a.dur);
   requestAnimationFrame(() => v.mark(top.slice(0, 5).map((r, i) => ({ cluster: box(r), color: solid(i) }))));
   return table(cols, top, { name, onRow: (r) => { v.mark([{ cluster: box(r), color: solid(0) }]); v.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
@@ -395,20 +445,20 @@ function viewStructure() {
       return [withStream((v) => card([h('h3', null, L('Bağlı bileşenler', 'Connected components')), select([['strong', L('Güçlü', 'Strong')], ['weak', L('Zayıf', 'Weak')], ['max', L('En büyük güçlü kompakt', 'Maximal strong compact')]], app.form.comp, (x) => { app.form.comp = x; render(); })],
         app.form.comp === 'weak' ? later('weak', null, (r) => {
           requestAnimationFrame(() => v.mark(r.slice(0, 8).map((c, i) => ({ cluster: c, color: solid(i) }))));
-          return [h('p', { class: 'foot' }, L(`${num(r.length)} zayıf bağlı bileşen. Zaman yönü gözetilmez.`, `${num(r.length)} weakly connected components. Time order is ignored.`)), table([{ key: 'i', label: '#', num: 1 }, { key: 'names', label: L('Düğümler', 'Nodes') }, { key: 'size', label: L('Boyut', 'Size'), num: 1 }], r.map((c, i) => ({ i: i + 1, c, names: Object.keys(c).join(', '), size: Object.keys(c).length })), { name: 'zayif-bilesenler', onRow: (x) => v.mark([{ cluster: x.c, color: solid((x.i - 1) % 8) }]) })];
-        }) : app.form.comp === 'strong' ? later('strong', null, (r) => [h('p', { class: 'foot' }, L(`${num(r.length)} bileşen W’yi parçalara ayırır: her anda o anki çizgenin bir bileşeni.`, `${num(r.length)} components partition W: at each time, a component of the graph at that time.`)), clusterList(v, r, 'bilesenler')])
+          return [h('p', { class: 'foot' }, L(`${num(r.total)} zayıf bağlı bileşen. Zaman yönü gözetilmez.`, `${num(r.total)} weakly connected components. Time order is ignored.`)), r.total > r.length && h('p', { class: 'foot' }, L(`İlk ${num(r.length)} bileşen listeleniyor.`, `Listing the first ${num(r.length)} components.`)), table([{ key: 'i', label: '#', num: 1 }, { key: 'names', label: L('Düğümler', 'Nodes') }, { key: 'size', label: L('Boyut', 'Size'), num: 1 }], r.map((c, i) => ({ i: i + 1, c, names: brief(Object.keys(c)), size: Object.keys(c).length })), { name: 'zayif-bilesenler', onRow: (x) => v.mark([{ cluster: x.c, color: solid((x.i - 1) % 8) }]) })];
+        }) : app.form.comp === 'strong' ? later('strong', null, (r) => [h('p', { class: 'foot' }, L(`${num(r.total)} bileşen W’yi parçalara ayırır: her anda o anki çizgenin bir bileşeni.`, `${num(r.total)} components partition W: at each time, a component of the graph at that time.`), r.total > r.length && L(` En büyüğü ${num(r.largest)} düğümlü. İlk ${num(r.length)} bileşen listeleniyor.`, ` The largest has ${num(r.largest)} nodes. Listing the first ${num(r.length)}.`)), clusterList(v, r, 'bilesenler')])
           : later('strongClusters', null, (r) => [h('p', { class: 'foot' }, L(`${num(r.length)} küme; birbirinin üstüne binebilir. Erişilebilirlik akışının en büyük kompakt klikleridir.`, `${num(r.length)} clusters, possibly overlapping: maximal compact cliques of the reachability stream.`)), clusterList(v, r, 'guclu-kumeler')], { ask: L('Aynı anda birbirine erişen her çift için bağlantı kurar; büyük bileşenlerde uzun sürebilir.', 'Links every pair that can reach each other at the same time; long for large components.') }))),
       card(L('Bağlılık', 'Connectedness'), later('connected', null, (r) => h('div', { class: 'tiles' }, tile(L('Zayıf bağlı', 'Weakly connected'), r.weak), tile(L('Güçlü bağlı', 'Strongly connected'), r.strong))))];
     },
     cores: () => withStream((v) => card(L('k-çekirdekler ve k-kabuklar', 'k-cores and k-shells'), later('cores', null, (r) => {
-      const max = Math.max(0, ...r.map((x) => x.core)), k = Math.min(app.form.core ?? max, max), one = (f) => { const c = {}; for (const x of r) if (f(x)) (c[x.id] ||= []).push([x.b, x.e]); return c; };
+      const { max } = r, k = Math.min(app.form.core ?? max, max), one = (f) => { const c = {}; for (const x of r) if (f(x)) (c[x.id] ||= []).push([x.b, x.e]); return c; };
       const paint = (k) => v.mark([{ cluster: one((x) => x.core >= k), color: solid(0) }]);
       requestAnimationFrame(() => paint(k));
-      const W = r.reduce((s, x) => s + x.e - x.b, 0) || 1;
+      const W = r.shells.reduce((s, x) => s + x.time, 0) || 1;
       return [h('p', { class: 'foot' }, L(`En yüksek çekirdek ${max}. Boyalı alan seçilen k için k-çekirdektir.`, `Highest core is ${max}. The highlighted area is the k-core for the chosen k.`)),
         max < 8 ? segmented(Array.from({ length: max + 1 }, (_, i) => [i, `k = ${i}`]), k, (x) => { app.form.core = x; paint(x); }, 'k') : field('k', input(k, (x) => { app.form.core = Math.max(0, Math.min(max, parseInt(x, 10) || 0)); paint(app.form.core); }, { inputMode: 'numeric' })),
-        table([{ key: 'k', label: 'k', num: 1 }, { key: 'share', label: L('k-kabuk payı', 'k-shell share'), num: 1 }, { key: 'n', label: L('Düğüm', 'Nodes'), num: 1 }], Array.from({ length: max + 1 }, (_, i) => { const x = r.filter((y) => y.core === i); return { k: i, share: x.reduce((s, y) => s + y.e - y.b, 0) / W, n: new Set(x.map((y) => y.id)).size }; }), { name: 'kabuklar', search: false }),
-        h('h3', { class: 'sec' }, L('Çekirdek sayıları', 'Core numbers')), table([nodeCol(), { key: 'core', label: L('Çekirdek', 'Core'), num: 1 }, { key: 'iv', label: L('Zaman', 'Time') }], r.map((x) => ({ ...x, iv: ivText(x) })), { name: 'cekirdekler', sort: { key: 'core', dir: -1 } })];
+        table([{ key: 'k', label: 'k', num: 1 }, { key: 'share', label: L('k-kabuk payı', 'k-shell share'), num: 1 }, { key: 'n', label: L('Düğüm', 'Nodes'), num: 1 }], r.shells.map((x) => ({ k: x.k, share: x.time / W, n: x.n })), { name: 'kabuklar', search: false }),
+        h('h3', { class: 'sec' }, L('Çekirdek sayıları', 'Core numbers')), r.total > r.length && h('p', { class: 'foot' }, L(`En yüksek ${num(r.length)} kayıt, toplam ${num(r.total)}.`, `Top ${num(r.length)} of ${num(r.total)} records.`)), table([nodeCol(), { key: 'core', label: L('Çekirdek', 'Core'), num: 1 }, { key: 'iv', label: L('Zaman', 'Time') }], r.map((x) => ({ ...x, iv: ivText(x) })), { name: 'cekirdekler', sort: { key: 'core', dir: -1 } })];
     })))
   };
   void S;
@@ -417,12 +467,20 @@ function viewStructure() {
 
 // ── Yollar ────────────────────────────────────────────────────────────────
 
-const nodeSelect = (v, set) => select(layer().S.V.map((x) => [x, layer().S.label.get(x) || x]), v, set);
+const nodeSelect = (v, set) => (big() ? input(v, (x) => set(x.trim()), { 'aria-label': L('Düğüm', 'Node') }) : pickNode(v, set));
+const pickNode = (v, set) => select(layer().S.V.map((x) => [x, layer().S.label.get(x) || x]), v, set);
 const timeInput = (v, set) => input(show(v), (x) => { try { set(parse(x)); } catch (e) { toast(message(e.message), 'error'); } });
 function pathForm() {
   const S = layer().S, f = (app.form.path ||= {});
   if (f.key !== layer().key) Object.assign(f, { key: layer().key, u: S.V[0], v: S.V[S.V.length - 1], a: S.times.get(S.V[0])[0]?.b ?? S.T[0].b, w: last(S.times.get(S.V[S.V.length - 1]).at(-1) ?? S.T.at(-1), S.discrete), gamma: 0, delay: 0, result: null });
   return f;
+}
+const spread = (r) => [tile(L('Çap', 'Diameter'), r.diameter, 'max ∂', L('W’nin iki öğesi arasındaki en büyük sonlu uzaklık. [1] bölüm 14', 'Largest finite distance between elements of W. [1] section 14')), tile(L('En uzun gecikme', 'Lapse'), dur(r.lapse), 'max ℓ', L('En büyük sonlu gecikme (lapse). [1] bölüm 14', 'Largest finite latency. [1] section 14')), tile(L('Taşma zamanı', 'Flood time'), dur(r.floodTime), 'max T', L('Bir öğeden diğerine erişmek için gereken en büyük sonlu süre; sürekli zamanda üst sınırdır. [1] bölüm 14', 'Largest finite time to reach; a supremum in continuous time. [1] section 14'))];
+/** Çok düğümlü akışta çift çift tablo yerine dağılım. */
+function pairStats(r) {
+  const n = layer().info?.nodes ?? layer().S.V.length, all = n * (n - 1);
+  return [h('div', { class: 'tiles' }, spread(r), tile(L('Erişilen çift', 'Reachable pairs'), all ? r.reached / all : 0), tile(L('Ortalama uzaklık', 'Mean distance'), r.reached ? r.hops / r.reached : 0, '⟨∂⟩', L('Erişilen çiftler üzerinden.', 'Over reachable pairs.')), tile(L('Ortalama gecikme', 'Mean latency'), dur(r.reached ? r.lat / r.reached : 0), '⟨ℓ⟩', L('Erişilen çiftler üzerinden.', 'Over reachable pairs.'))),
+    table([{ key: 'd', label: L('Uzaklık', 'Distance'), num: 1 }, { key: 'k', label: L('Çift sayısı', 'Pairs'), num: 1 }, { key: 's', label: L('Pay', 'Share'), num: 1 }], r.histogram.map((k, d) => ({ d, k, s: r.reached ? k / r.reached : 0 })).filter((x) => x.k), { name: 'uzaklik-dagilimi', search: false })];
 }
 const numIn = (v, set) => input(v, (x) => { const n = Number(String(x).replace(',', '.')); if (n >= 0) set(n); else toast(L('Sıfır ya da büyük bir sayı girin', 'Enter a number ≥ 0'), 'error'); }, { inputMode: 'decimal' });
 function viewPaths() {
@@ -450,7 +508,7 @@ function viewPaths() {
         const hops = r.tree.links.flatMap((l) => l.times.map((t) => ({ t: t[0], u: l.u, v: l.v }))).sort((a, b) => a.t - b.t);
         requestAnimationFrame(() => v.mark([{ cluster: c, color: solid(0) }]));
         const kind = app.form.tree, K = { foremost: [L('Çağlayan', 'Cascade'), L('Her düğüme en erken varış', 'Earliest arrival at every node')], shortest: [L('En kısa yol ağacı', 'Shortest path tree'), L('Her düğüme en az atlama', 'Fewest hops to every node')], fastest: [L('En hızlı yol ağacı', 'Fastest path tree'), L('Her düğüme en kısa süren yol', 'Least duration to every node')] }[kind];
-        return [h('p', { class: 'foot' }, L(`${num(Object.keys(c).length)} / ${num(S.V.length)} düğüme erişiliyor. Boyalı alan erişilebilir küme R(r).`, `${num(Object.keys(c).length)} of ${num(S.V.length)} nodes reached. The highlighted area is R(r).`)),
+        return [h('p', { class: 'foot' }, L(`${num(Object.keys(c).length)} / ${num(layer().info?.nodes ?? S.V.length)} düğüme erişiliyor. Boyalı alan erişilebilir küme R(r).`, `${num(Object.keys(c).length)} of ${num(layer().info?.nodes ?? S.V.length)} nodes reached. The highlighted area is R(r).`)),
           segmented([['foremost', L('Öncü', 'Foremost')], ['shortest', L('En kısa', 'Shortest')], ['fastest', L('En hızlı', 'Fastest')]], kind, (x) => { app.form.tree = x; runIt(); }, L('Ağaç türü', 'Tree type')),
           h('p', { class: 'foot' }, `${K[1]}. ${r.covered < r.reached ? L(`Erişilen ${num(r.reached)} düğümün ${num(r.covered)} tanesi ağaçta; ötekilerin en iyi yolu ağaçtaki yollarla çelişiyor.`, `${num(r.covered)} of ${num(r.reached)} reached nodes are in the tree; the best paths of the others conflict with paths already in it.`) : ''} ${r.isTree ? L('Akışın kendisi de bu kökten bir ağaçtır.', 'The stream itself is a tree from this root.') : ''}`),
           h('div', { class: 'actions' }, button(L(`${K[0]}: akış olarak aç`, `Open ${K[0].toLowerCase()} as a stream`), () => { if (push(r.tree, `${K[0]} (${fmt(f.a)}, ${f.u})`)) go('stream'); }, { kind: 'tinted' })),
@@ -461,8 +519,9 @@ function viewPaths() {
       return [group(L('Kök r = (α, u)', 'Root r = (α, u)'), [field(L('Düğüm u', 'Node u'), nodeSelect(f.u, set('u'))), field(L('Zaman α', 'Time α'), timeInput(f.a, set('a')))]), card(null, v.el), card(L('Erişilebilir küme ve yol ağaçları', 'Reachable cluster and path trees'), res)];
     },
     pairs: () => card(L('Uzaklık ve gecikme', 'Distance and latency'), later('summary', null, (r) => {
+      if (!r.distance) return pairStats(r);
       const rows = [...r.distance].flatMap(([u, m]) => [...m].filter(([v]) => v !== u).map(([v, d]) => ({ u, v, d, l: r.latency.get(u).get(v) }))), ok = rows.filter((x) => x.d < Infinity).length;
-      return [h('div', { class: 'tiles' }, tile(L('Çap', 'Diameter'), r.diameter, 'max ∂', L('W’nin iki öğesi arasındaki en büyük sonlu uzaklık. [1] bölüm 14', 'Largest finite distance between elements of W. [1] section 14')), tile(L('En uzun gecikme', 'Lapse'), dur(r.lapse), 'max ℓ', L('En büyük sonlu gecikme (lapse). [1] bölüm 14', 'Largest finite latency. [1] section 14')), tile(L('Taşma zamanı', 'Flood time'), dur(r.floodTime), 'max T', L('Bir öğeden diğerine erişmek için gereken en büyük sonlu süre; sürekli zamanda üst sınırdır. [1] bölüm 14', 'Largest finite time to reach; a supremum in continuous time. [1] section 14')), tile(L('Erişilen çift', 'Reachable pairs'), rows.length ? ok / rows.length : 0)),
+      return [h('div', { class: 'tiles' }, spread(r), tile(L('Erişilen çift', 'Reachable pairs'), rows.length ? ok / rows.length : 0)),
         table([{ key: 'u', label: L('Nereden', 'From') }, { key: 'v', label: L('Nereye', 'To') }, { key: 'd', label: L('Uzaklık', 'Distance'), num: 1, title: '∂(u,v)' }, { key: 'l', label: L('Gecikme', 'Latency'), num: 1, title: 'ℓ(u,v)' }], rows, { name: 'ciftler', sort: { key: 'd', dir: 1 } })];
     }, { ask: L('Her düğümden her düğüme, bütün başlangıç anları için hesaplanır.', 'Computed from every node to every node for all starting times.') })),
     central: () => {
@@ -472,7 +531,7 @@ function viewPaths() {
       card(L(`Bir anın aradalığı, t = ${fmt(t)}`, `Betweenness at one time, t = ${fmt(t)}`), h('p', { class: 'foot' }, L('B(t,v): düğümden tam o anda geçen yolların payı. Yalnız herkesin aynı anda kullanmak zorunda olduğu geçişlerde sıfırdan büyüktür.', 'B(t,v): share of paths through the node at exactly that time. Positive only where paths must cross at that instant.')),
         later('betweennessAt', { t }, (r) => [h('div', { class: 'tiles' }, tile(L('Anın aradalığı', 'Betweenness of the time'), r.time, 'B(t)')), table([nodeCol(), { key: 'b', label: 'B(t,v)', num: 1 }], r.node.map(([id, b]) => ({ id, b })), { name: 'an-aradaligi', sort: { key: 'b', dir: -1 } })], { ask: L('Aşağıdaki kesin hesap kadar ağırdır.', 'As heavy as the exact computation below.') })),
       card(L('Aradalık', 'Betweenness'), h('p', { class: 'foot' }, L('En kısa en hızlı yolların ne kadarının düğümden geçtiği, bütün başlangıç ve bitiş anları üzerinden kesin integralle.', 'Share of shortest fastest paths through the node, integrated exactly over all start and end times.')),
-        later('betweenness', null, (r) => { const all = layer().S.T.reduce((s, x) => s + x.e - x.b, 0) ** 2; return table([nodeCol(), { key: 'b', label: 'B(v)', num: 1 }, { key: 'n', label: 'B(v)/|T|²', num: 1 }], [...r].map(([id, b]) => ({ id, b, n: all ? b / all : 0 })), { name: 'aradalik', sort: { key: 'b', dir: -1 } }); }, { ask: L(`Kesin hesap ağırdır: ${num(S.V.length)} düğüm, ${num(S.links.reduce((s, x) => s + x.times.length, 0))} bağlantı aralığı. 25 düğüm ve 200 aralık için yaklaşık 15 saniye sürer, büyük veride çok daha uzun. İstediğiniz an durdurabilirsiniz.`, `The exact computation is heavy: ${num(S.V.length)} nodes, ${num(S.links.reduce((s, x) => s + x.times.length, 0))} link intervals. 25 nodes and 200 intervals take about 15 seconds, larger data much longer. You can stop at any time.`) }))];
+        later('betweenness', null, (r) => { const all = layer().S.T.reduce((s, x) => s + x.e - x.b, 0) ** 2; return table([nodeCol(), { key: 'b', label: 'B(v)', num: 1 }, { key: 'n', label: 'B(v)/|T|²', num: 1 }], [...r].map(([id, b]) => ({ id, b, n: all ? b / all : 0 })), { name: 'aradalik', sort: { key: 'b', dir: -1 } }); }, { ask: L('Her kaynaktan her hedefe bütün yollar kesin olarak sayılır; hesap veri büyüdükçe hızla ağırlaşır. Başladıktan sonra kalan süre gösterilir, istediğiniz an durdurabilirsiniz.', 'All paths from every source to every target are counted exactly; the work grows quickly with the data. The remaining time is shown once it starts, and you can stop at any time.') }))];
     },
   };
   return [head, body[app.sub.paths]()];
@@ -484,7 +543,7 @@ function viewPaths() {
 function parseCluster(text) {
   const S = layer().S, out = {}, names = [...S.V].sort((a, b) => b.length - a.length);
   for (const part of text.split(/[;\n]+/).map((x) => x.trim()).filter(Boolean)) {
-    const id = names.find((v) => part === v || (part.startsWith(v) && /^\s*:/.test(part.slice(v.length))));
+    const id = names.find((v) => part === v || (part.startsWith(v) && /^\s*:/.test(part.slice(v.length)))) || (big() ? part.replace(/\s*:[^:]*$/, '') : undefined);
     if (!id) throw new Error(L(`Bilinmeyen düğüm: "${part.split(':')[0]}"`, `Unknown node: "${part.split(':')[0]}"`));
     const rest = part.slice(id.length).replace(/^\s*:/, '').trim();
     const all = [[S.T[0].b, last(S.T.at(-1), S.discrete)]];
@@ -506,7 +565,7 @@ function clusterSheet(i = null) {
   [{ label: L('Kaydet', 'Save'), run: (close) => { try { const c = { name: st.name, set: parseCluster(ta.value) }; if (app.clusters.some((x, j) => x.name === c.name && j !== i)) throw new Error(L('Bu adda bir küme var', 'A cluster with this name exists')); if (old) app.clusters[i] = c; else app.clusters.push(c); close(); render(); } catch (e) { err.textContent = message(e.message); err.hidden = false; } } }]);
 }
 /** Etkin akışta karşılığı olan kümeler. */
-const family = () => Object.fromEntries(app.clusters.map((c) => [c.name, Object.fromEntries(Object.entries(c.set).filter(([v]) => layer().S.times.has(v)))]).filter(([, s]) => Object.keys(s).length));
+const family = () => Object.fromEntries(app.clusters.map((c) => [c.name, Object.fromEntries(Object.entries(c.set).filter(([v]) => big() || layer().S.times.has(v)))]).filter(([, s]) => Object.keys(s).length));
 function viewClusters() {
   const F = family(), names = Object.keys(F), S = layer().S;
   const v = newStream(340, {}).set(S);
@@ -525,7 +584,8 @@ function viewClusters() {
 // ── Dönüştür ──────────────────────────────────────────────────────────────
 
 async function transform(kind, args, name, other) {
-  try { const spec = await run('transform', { kind, args, other }); if (push({ ...spec, timeFormat: layer().spec.timeFormat }, name)) { go('stream'); toast(L(`“${name}” açıldı. Bütün ekranlar artık bu akışı çözümlüyor.`, `“${name}” opened. All views now analyse this stream.`)); return true; } }
+  const from = layer(), key = `k${++seq}`, job = { kind, args, other };
+  try { const r = await core.derive(from, job, key, BIG.rows); if (r.info ? await adopt(key, name, r.info, { from, args: job }) : push({ ...r, timeFormat: from.spec.timeFormat }, name)) { go('stream'); toast(L(`“${name}” açıldı. Bütün ekranlar artık bu akışı çözümlüyor.`, `“${name}” opened. All views now analyse this stream.`)); return true; } }
   catch (e) { if (!e.stopped) toast(message(e.message), 'error'); }
   return false;
 }
@@ -559,13 +619,13 @@ function viewTransform() {
   const ask = (title, body, act) => () => sheet(title, body, [{ label: L('Uygula', 'Apply'), run: async (close) => { if (await act()) close(); } }]);
   const sel = { a, b, pick: new Set(S.V) }, d = { delta: Number(((b - a) / 20).toPrecision(2)) || 1, weighted: true }, tau = { v: S.weighted ? 1 : null, n: null }, core = { k: 2, kind: 'core' };
   if (S.discrete) d.delta = Math.max(1, Math.round(d.delta));
-  const chips = () => { const el = h('div', { class: 'chips' }), draw = () => el.replaceChildren(...S.V.slice(0, 400).map((v) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(sel.pick.has(v)), onClick: (e) => { const on = !sel.pick.has(v); on ? sel.pick.add(v) : sel.pick.delete(v); e.currentTarget.setAttribute('aria-pressed', String(on)); } }, S.label.get(v) || v))); draw(); return [h('div', { class: 'actions' }, button(L('Hepsi', 'All'), () => { sel.pick = new Set(S.V); draw(); }, { kind: 'plain' }), button(L('Hiçbiri', 'None'), () => { sel.pick = new Set(); draw(); }, { kind: 'plain' })), el]; };
+  const chips = () => { if (big()) return [h('p', null, L('Her satıra bir düğüm adı yazın. Boş bırakırsanız bütün düğümler alınır.', 'One node name per line. Leave empty to keep all nodes.')), h('textarea', { class: 'input area', rows: 5, onInput: (e) => { sel.text = e.target.value; } })]; const el = h('div', { class: 'chips' }), draw = () => el.replaceChildren(...S.V.slice(0, 400).map((v) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(sel.pick.has(v)), onClick: (e) => { const on = !sel.pick.has(v); on ? sel.pick.add(v) : sel.pick.delete(v); e.currentTarget.setAttribute('aria-pressed', String(on)); } }, S.label.get(v) || v))); draw(); return [h('div', { class: 'actions' }, button(L('Hepsi', 'All'), () => { sel.pick = new Set(S.V); draw(); }, { kind: 'plain' }), button(L('Hiçbiri', 'None'), () => { sel.pick = new Set(); draw(); }, { kind: 'plain' })), el]; };
   const second = (kind, name) => () => { const f = h('input', { type: 'file', accept: '.xlsx,.json,.csv,.tsv,.txt', onChange: async (e) => {
     try { const F = await readFile(e.target.files[0]); let o; if (/^\s*\{/.test(F[0].text || '')) o = readJSON(JSON.parse(F[0].text)); else o = tablesToSpec(tablesOf(F), { bipartite: S.bipartite, directed: S.directed, discrete: S.discrete }).spec; await transform(kind, {}, name, o); } catch (x) { toast(message(x.message), 'error'); } } }); f.click(); };
   const row = rowButton;
   return [
     group(L('Seçim', 'Selection'), [
-      row(L('Alt akış', 'Sub-stream'), L('Düğümlere ve zamana göre kes', 'Cut by nodes and time'), ask(L('Alt akış', 'Sub-stream'), [group(L('Zaman', 'Time'), [field(L('Başlangıç', 'Start'), timeInput(a, (x) => { sel.a = x; })), field(L('Bitiş', 'End'), timeInput(b, (x) => { sel.b = x; }))]), group(L('Düğümler', 'Nodes'), h('div', { class: 'row block' }, chips()))], () => transform('sub', { nodes: [...sel.pick], time: [sel.a, sel.b] }, L('Alt akış', 'Sub-stream')))),
+      row(L('Alt akış', 'Sub-stream'), L('Düğümlere ve zamana göre kes', 'Cut by nodes and time'), ask(L('Alt akış', 'Sub-stream'), [group(L('Zaman', 'Time'), [field(L('Başlangıç', 'Start'), timeInput(a, (x) => { sel.a = x; })), field(L('Bitiş', 'End'), timeInput(b, (x) => { sel.b = x; }))]), group(L('Düğümler', 'Nodes'), h('div', { class: 'row block' }, chips()))], () => transform('sub', { ...(big() ? (sel.text?.trim() ? { nodes: sel.text.split(/[\n;]+/).map((x) => x.trim()).filter(Boolean) } : {}) : { nodes: [...sel.pick] }), time: [sel.a, sel.b] }, L('Alt akış', 'Sub-stream')))),
       app.clusters.length > 0 && row(L('Kümenin alt akışı', 'Cluster sub-stream'), L('S(C): yalnız kümenin içi', 'S(C): inside a cluster only'), () => { const F = family(); sheet(L('Küme seç', 'Pick a cluster'), group(null, Object.keys(F).map((k) => row(k, null, () => { document.querySelector('.scrim')?.remove(); transform('sub', { cluster: F[k] }, `S(${k})`); })))); }),
       row(L('k-çekirdek ya da k-kabuk', 'k-core or k-shell'), L('Yalnız çekirdekte ya da kabukta kalanlar', 'Keep only the core or the shell'), ask(L('k-çekirdek', 'k-core'), group(null, [field('k', input(2, (x) => { core.k = parseInt(x, 10) || 0; }, { inputMode: 'numeric' })), field(L('Tut', 'Keep'), select([['core', L('Çekirdek: k ve üstü', 'Core: k and above')], ['shell', L('Kabuk: tam k', 'Shell: exactly k')]], 'core', (x) => { core.kind = x; }))]), () => transform(core.kind, { k: core.k }, core.kind === 'core' ? L(`${core.k}-çekirdek`, `${core.k}-core`) : L(`${core.k}-kabuk`, `${core.k}-shell`))))]),
     group(L('Zaman ve ağırlık', 'Time and weight'), [
@@ -580,7 +640,7 @@ function viewTransform() {
       row(L('Erişilebilirlik akışı', 'Reachability stream'), L('Aynı anda birbirine erişenler bağlı', 'Links nodes that reach each other at the same time'), () => transform('reach', {}, L('Erişilebilirlik akışı', 'Reachability stream'))),
       S.directed && row(L('Yönsüz görünüm', 'Undirected view'), L('Okları at', 'Drop directions'), () => transform('undirected', {}, L('Yönsüz görünüm', 'Undirected view')))]),
     group(L('İkinci akışla', 'With a second stream'), [row(L('Birleşim', 'Union'), L('İki akıştan birinde olanlar', 'Present in either stream'), second('union', L('Birleşim', 'Union'))), row(L('Kesişim', 'Intersection'), L('İki akışta da olanlar', 'Present in both streams'), second('intersect', L('Kesişim', 'Intersection')))]),
-    group(L('Çizge', 'Graph'), row(L('Üretilen çizge G(S)', 'Induced graph G(S)'), L('Zaman ortalamalı düğüm ve bağlantı tablolarını CSV olarak indir (Gephi’ye uygun)', 'Download time-averaged node and edge tables as CSV (Gephi-ready)'), () => { const g = inducedGraph(S); save('uretilen-cizge-baglantilar.csv', ['Source,Target,Type,Weight,Presence', ...g.links.map((l) => [l.u, l.v].map((x) => `"${x.replace(/"/g, '""')}"`).join(',') + `,${S.directed ? 'Directed' : 'Undirected'},${l.weight},${l.presence}`)].join('\n')); save('uretilen-cizge-dugumler.csv', ['Id,Label,Weight,Presence', ...g.nodes.map((n) => [n.id, S.label.get(n.id) || n.id].map((x) => `"${x.replace(/"/g, '""')}"`).join(',') + `,${n.weight},${n.presence}`)].join('\n')); }))];
+    group(L('Çizge', 'Graph'), big() ? h('div', { class: 'row actions-row' }, fullCSV('links', L('Bağlantılar', 'Links')), fullCSV('nodes', L('Düğümler', 'Nodes'))) : row(L('Üretilen çizge G(S)', 'Induced graph G(S)'), L('Zaman ortalamalı düğüm ve bağlantı tablolarını CSV olarak indir (Gephi’ye uygun)', 'Download time-averaged node and edge tables as CSV (Gephi-ready)'), () => { const g = inducedGraph(S); save('uretilen-cizge-baglantilar.csv', ['Source,Target,Type,Weight,Presence', ...g.links.map((l) => [l.u, l.v].map((x) => `"${x.replace(/"/g, '""')}"`).join(',') + `,${S.directed ? 'Directed' : 'Undirected'},${l.weight},${l.presence}`)].join('\n')); save('uretilen-cizge-dugumler.csv', ['Id,Label,Weight,Presence', ...g.nodes.map((n) => [n.id, S.label.get(n.id) || n.id].map((x) => `"${x.replace(/"/g, '""')}"`).join(',') + `,${n.weight},${n.presence}`)].join('\n')); }))];
 }
 
 // ── Açılış ────────────────────────────────────────────────────────────────

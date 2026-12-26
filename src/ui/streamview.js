@@ -111,7 +111,7 @@ export class StreamView {
     for (let t = Math.ceil(a / st) * st; t <= b + st * 1e-9; t += st) out.push([t, this.fmt(Number(t.toPrecision(12)))]);
     return out;
   }
-  paintAxis(g) { const c = css('--ink2'); g.line(this.gut, 0.5, this.w - 14, 0.5, css('--sep'), 1); for (const [t, s] of this.ticks()) { const x = this.x(t); g.line(x, 0, x, 5, c, 1); g.text(s, x, 16, c, 11, 'center'); } }
+  paintAxis(g) { const c = css('--ink2'); g.line(this.gut, 0.5, this.w - 14, 0.5, css('--sep'), 1); for (const [t, s] of this.ticks()) { const x = this.x(t); g.line(x, 0, x, 5, c, 1); g.text(s, Math.min(x, this.w - 3 - s.length * 3), 16, c, 11, 'center'); } }
   draw() {
     if (!this.S || this.pending) return;
     this.pending = requestAnimationFrame(() => {

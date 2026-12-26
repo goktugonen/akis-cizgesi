@@ -1,6 +1,6 @@
 import { pathGraph } from './paths.js';
 import { cluster } from './stream.js';
-import { cmp } from './time.js';
+import { cmp, has } from './time.js';
 
 /**
  * Arasındalık: B(X) = Σ_{u,w} ∫∫ σ((i,u),(j,w),X)/σ((i,u),(j,w)) di dj.
@@ -151,7 +151,7 @@ export function createBetweenness(S, Xs, { onProgress } = {}) {
     G.segs.forEach((seg, s) => {
       for (const iv of C.get(seg.node) || []) {
         const b = iv.b, e = d ? iv.e - 1 : iv.e;
-        for (let c = segCells[s][0]; c <= segCells[s][1]; c++) if (inside(cells[c], b, e) && !(cells[c].point && !d && (cmp(cells[c].b, 0, iv.b, iv.bs) < 0 || cmp(cells[c].b, 1, iv.e, iv.es) > 0))) inX[c].add(s);
+        for (let c = segCells[s][0]; c <= segCells[s][1]; c++) if (inside(cells[c], b, e) && !(cells[c].point && !d && has(S.times.get(seg.node), cells[c].b) && (cmp(cells[c].b, 0, iv.b, iv.bs) < 0 || cmp(cells[c].b, 1, iv.e, iv.es) > 0))) inX[c].add(s);
       }
     });
     const blocked = (s, c) => inX[c].has(s);

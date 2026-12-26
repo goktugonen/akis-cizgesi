@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "Bu aracı kullanırsanız lütfen aracı ve dayandığı iki makaleyi kaynak gösterin."
 title: "Akış Çizgesi Analizi"
 type: software
-version: 0.1.0
+version: 0.2.0
 date-released: "2026-12-26"
 license: MIT
 repository-code: "https://github.com/goktugonen/akis-cizgesi"

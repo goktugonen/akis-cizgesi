@@ -9,7 +9,7 @@
 **Zaman içinde değişen ağları, zamanı dilimlere bölmeden çözümleyen tarayıcı aracı**
 
 [![Denetim](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml/badge.svg)](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml)
-[![Sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.1.0-0066d6)](CHANGELOG.md)
+[![Sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.2.0-0066d6)](CHANGELOG.md)
 [![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-0066d6)](LICENSE)
 
 [Hızlı başlangıç](#hızlı-başlangıç) · [Yöntem](#yöntemi-beş-dakikada-öğrenin) · [Veri hazırlama](#verinizi-hazırlayın) · [Metrikler ve formüller](#metrikler-ve-formüller) · [Hangi ölçü](#hangi-soru-için-hangi-ölçü) · [Belgeler](#belgeler) · [Kaynak gösterme](#kaynak-gösterme)
@@ -348,21 +348,34 @@ Kişiler ve projeler ya da yazarlar ve yayınlar gibi iki tür düğümden oluş
 
 İzdüşümde yoğunluk ve kümelenme yüksek çıkar, çünkü tek bir ortak komşu onu paylaşan herkesi birbirine bağlar. Bu yüzden iki parçalı ölçülerle birlikte okuyun.
 
+## Büyük veri
+
+Hesaplar Rust ile yazılmıştır ve sayfanın içinde WebAssembly olarak çalışır; yine kurulum ve internet gerekmez. Uzun hesaplar işlemci çekirdeklerine bölünür. Dört çekirdekli bir makinede, Chromium'da, yapay veriyle ölçülen süreler:
+
+| Veri | Dosyanın açılması | Ölçüler görünümünün tamamı |
+|---|---|---|
+| 1 milyon satır, 10.000 düğüm (25 MB) | 2,5 sn | 0,9 sn |
+| 10 milyon satır, 100.000 düğüm (292 MB) | 11 sn | 12 sn |
+
+60.000 satırın üzerinde araç büyük veri kipine geçer. Çizimler en çok bağlı 300 düğümü, tablolar ilk 2.000 satırı gösterir; bütün ölçüler verinin tamamından hesaplanır. Tam tablolar CSV olarak iner.
+
 ## Doğrulama ve sınırlar
 
-Hesaplarda zaman örneklenmez; ölçüler, hiçbir şeyin değişmediği aralıklar üzerinde tam olarak toplanır. Sınamalar makalelerdeki sayısal örnekleri yeniden üretir ve çekirdeği, rastgele akışlarda tanımlardan ayrı yazılmış ikinci bir hesapla karşılaştırır. Arayüz, her değişiklikte gerçek bir tarayıcıda denenir.
+Hesaplarda zaman örneklenmez; ölçüler, hiçbir şeyin değişmediği aralıklar üzerinde tam olarak toplanır. Zamanlar tam sayı olarak tutulur, yuvarlama yalnız son oran alınırken yapılır. Sınamalar makalelerdeki sayısal örnekleri yeniden üretir ve her ölçüyü, rastgele akışlarda, birbirinden ayrı yazılmış iki uygulamada karşılaştırır: Rust çekirdeği ve JavaScript kütüphanesi. Kütüphane de doğrudan tanımlardan yazılmış bir hesapla sınanır. Arayüz, her değişiklikte gerçek bir tarayıcıda denenir.
 
 Bilinen sınırlar:
 
 - Klik ve güçlü bileşen listelerinde yalnız tek bir zaman aralığı kaplayanlar vardır.
 - Bir düğüme giden bütün en hızlı yollar bazen tek bir ağaca sığmaz. Araç, ağaca giremeyen düğümlerin sayısını yazar.
 - Δ çözümlemesinde Δ bütün akış için aynıdır.
-- Aradalık büyük akışlarda yavaştır: 25 düğüm ve 200 bağlantıda yaklaşık 13 saniye sürer.
+- Bütün düğüm çiftlerini gezen yol ölçüleri ve aradalık, düğüm ve bağlantı sayısıyla hızla uzar. Araç kalan süreyi gösterir ve hesabı durdurabilirsiniz; kesin sonucun yerine yaklaşık sonuç koymaz.
+- Bir tarayıcı sekmesi yaklaşık 4 GB bellek kullanabilir; 10 milyon satır yaklaşık 3,2 GB tutar. En hızlı yol ağacı çok büyük akışlar için uygun değildir.
+- Büyük veride ayrı ağırlık tablosu okunamaz; ağırlığı bağlantı tablosuna sütun olarak ekleyin.
 - Makalelerdeki iki sayı kendi tanımlarıyla tam uyuşmaz. Bunlar ve yoruma açık yerlerde verilen kararlar [tanımlar](docs/tanimlar.md) belgesindedir.
 
 ## Kod olarak kullanmak
 
-Hesap çekirdeği bağımlılığı olmayan bir JavaScript modülüdür; tarayıcıda ve Node.js 20 ve üzerinde çalışır.
+Kütüphane bağımlılığı olmayan bir JavaScript modülüdür; tarayıcıda ve Node.js 20 ve üzerinde çalışır ve arayüzün kullandığı Rust çekirdeğiyle aynı sonuçları verir.
 
 ```js
 import { createStream, metrics, projection } from './src/core/index.js';
@@ -383,6 +396,7 @@ git clone https://github.com/goktugonen/akis-cizgesi.git
 cd akis-cizgesi
 npm ci
 npm test
+npm run rust    # yalnız cekirdek/ değişince; Rust ve wasm32-unknown-unknown hedefi ister
 npm run build
 ```
 

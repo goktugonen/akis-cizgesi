@@ -9,7 +9,7 @@
 **A browser tool for analysing networks that change over time, without cutting time into slices**
 
 [![Checks](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml/badge.svg)](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml)
-[![Version](https://img.shields.io/badge/version-0.1.0-0066d6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.0-0066d6)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0066d6)](LICENSE)
 
 [Quick start](#quick-start) · [Method](#learn-the-method-in-five-minutes) · [Prepare data](#prepare-your-data) · [Metrics and formulas](#metrics-and-formulas) · [Which measure](#which-measure-for-which-question) · [Documentation](#documentation) · [Citation](#citation)
@@ -348,21 +348,34 @@ A stream with two kinds of nodes, such as people and projects or authors and pap
 
 Density and clustering are high in projections, because a single common neighbour links everyone who shares it. Read them together with the bipartite measures.
 
+## Big data
+
+The computations are written in Rust and run inside the page as WebAssembly, still without installation or an internet connection. Long computations are divided among the processor cores. Measured in Chromium on a 4-core machine with synthetic data:
+
+| Data | Opening the file | Everything in the Measures view |
+|---|---|---|
+| 1 million rows, 10,000 nodes (25 MB) | 2.5 s | 0.9 s |
+| 10 million rows, 100,000 nodes (292 MB) | 11 s | 12 s |
+
+Above 60,000 rows the tool switches to big data mode. Drawings show the 300 most connected nodes and tables show their first 2,000 rows, while every measure is computed from the whole data. Complete tables can be downloaded as CSV.
+
 ## Validation and limits
 
-Time is not sampled; measures are summed exactly over the periods in which nothing changes. The tests reproduce the numerical examples in the papers and compare the core, on random streams, with a second computation written separately from the definitions. The interface is exercised in a real browser on every change.
+Time is not sampled; measures are summed exactly over the periods in which nothing changes. Times are kept as whole numbers and rounding happens only when the final ratio is taken. The tests reproduce the numerical examples in the papers and compare every measure, on random streams, between two separate implementations: the Rust core and the JavaScript library, which is itself checked against a computation written directly from the definitions. The interface is exercised in a real browser on every change.
 
 Known limits:
 
 - The lists of cliques and strong components contain only those that cover a single time interval.
 - All fastest paths from a node do not always fit into one tree. The tool reports how many nodes are left out.
 - In Δ-analysis, Δ is the same for the whole stream.
-- Betweenness is slow on large streams: about 13 seconds for 25 nodes and 200 links.
+- All-pairs path measures and betweenness grow quickly with the number of nodes and links. The tool shows the remaining time, and you can stop it. It never replaces an exact result with an approximate one.
+- A browser tab can use about 4 GB of memory; 10 million rows take about 3.2 GB. The fastest path tree is not meant for very large streams.
+- With big data a separate weight table cannot be read; put the weight in a column of the link table.
 - Two values printed in the papers do not fully match their own definitions. These, and the choices made where a definition is open to interpretation, are listed in the [definitions](docs/tanimlar.md) document (in Turkish).
 
 ## Use as a library
 
-The computational core is a JavaScript module without dependencies. It runs in browsers and in Node.js 20 or later.
+The library is a JavaScript module without dependencies. It runs in browsers and in Node.js 20 or later, and gives the same results as the Rust core behind the interface.
 
 ```js
 import { createStream, metrics, projection } from './src/core/index.js';
@@ -383,6 +396,7 @@ git clone https://github.com/goktugonen/akis-cizgesi.git
 cd akis-cizgesi
 npm ci
 npm test
+npm run rust    # only after changing cekirdek/; needs Rust and the wasm32-unknown-unknown target
 npm run build
 ```
 

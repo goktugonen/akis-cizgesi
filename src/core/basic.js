@@ -92,7 +92,7 @@ export function nodeMetrics(S) {
 
 export function pairMetrics(S0, u, v) {
   const S = undirectedView(S0);
-  const t = measure(linkTimes(S, u, v)), Tu = S.times.get(u), Tv = S.times.get(v);
+  const t = measure(linkTimes(u === v ? S0 : S, u, v)), Tu = S.times.get(u), Tv = S.times.get(v);
   const both = measure(meet(Tu, Tv));
   return { presence: t, m: div(t, measure(S.T)), density: div(t, both), uniformity: div(both, measure(unite([...Tu, ...Tv]))) };
 }

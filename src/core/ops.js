@@ -34,7 +34,7 @@ export const OPS = {
   clusters: (S, p, { family }) => ({
     each: Object.fromEntries(Object.entries(family).map(([k, X]) => {
       const I = C.induce(S, C.cluster(S, X)), m = C.metrics(I);
-      return [k, { n: m.n, density: S.bipartite ? C.bipartiteMetrics(I).density : m.density, external: S.bipartite ? null : C.externalDensity(S, X), degrees: C.clusterDegrees(S, X), clique: C.isClique(S, X), compact: m.compactness === 1 }];
+      return [k, { n: m.n, density: S.bipartite ? C.bipartiteMetrics(I).density : m.density, external: S.bipartite ? null : C.externalDensity(S, X), degrees: C.clusterDegrees(S, X), clique: C.isClique(S, X), compact: Math.abs(m.compactness - 1) < 1e-12 }];
     })), family: C.familyDensities(S, family),
   }),
   transform: (S, p, { kind, args = {}, other }) => {

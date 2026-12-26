@@ -12,7 +12,7 @@
 [![Sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.1.0-0066d6)](CHANGELOG.md)
 [![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-0066d6)](LICENSE)
 
-[Hızlı başlangıç](#hızlı-başlangıç) · [Özellikler](#özellikler) · [İki parçalı ağlar](#iki-parçalı-ağdan-tek-modlu-ağa) · [Doğrulama](#doğrulama-ve-sınırlar) · [Belgeler](#belgeler) · [Kaynak gösterme](#kaynak-gösterme)
+[Hızlı başlangıç](#hızlı-başlangıç) · [Özellikler](#özellikler) · [İki parçalı ağlar](#tek-modlu-ağa-izdüşüm) · [Doğrulama](#doğrulama-ve-sınırlar) · [Belgeler](#belgeler) · [Kaynak gösterme](#kaynak-gösterme)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/tr-akis-koyu.png">
@@ -69,7 +69,7 @@ Zaman, tarih ya da sayı olabilir. Boş bitiş, bağlantının gözlem sonuna ka
 
 <sub>Görüntülerdeki kişi, ülke ve örgütler kurgusaldır.</sub>
 
-## İki parçalı ağdan tek modlu ağa
+## Tek modlu ağa izdüşüm
 
 Ülkeler ve örgütler ya da yazarlar ve makaleler gibi iki tür düğümden oluşan bir akış, **Dönüştür › Üst izdüşüm** ile tek türden düğümlerin akışına çevrilir. Sonuçta iki düğüm, ortak komşuları olduğu sürece bağlıdır ve bu bağ zamanla değişir. Bağlantı ağırlığı üç biçimde seçilir:
 

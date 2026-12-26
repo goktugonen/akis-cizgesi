@@ -188,3 +188,11 @@ test('[2] §3: iki parçalı klikler, ağırlıklı ve Jaccard izdüşümü tan�
     for (const p of C.jaccardPairs(S, 'top')) near(p.jaccard, C.jaccard(S, p.u, p.v));
   }
 });
+
+test('README ve ilk-ornek.csv içindeki elle hesap', () => {
+  const S = C.createStream({ T: [0, 10], nodes: ['Ada', 'Baran', 'Cem'], links: [{ u: 'Ada', v: 'Baran', times: [[0, 6]] }, { u: 'Baran', v: 'Cem', times: [[4, 8]] }, { u: 'Ada', v: 'Cem', times: [[5, 7]] }] });
+  const m = C.metrics(S), d = C.nodeMetrics(S);
+  near(m.m, 1.2); near(m.density, 0.4); near(d.get('Ada').degree, 0.8); near(d.get('Baran').degree, 1); near(d.get('Cem').degree, 0.6);
+  const c = C.maximalCliques(S).find((x) => x.nodes.length === 3); assert.deepEqual([c.b, c.e], [5, 6]);
+  assert.equal(C.foremostPath(S, [0, 'Ada'], [10, 'Cem']).arrival, 4); assert.equal(C.shortestPath(S, [0, 'Ada'], [10, 'Cem']).length, 1);
+});

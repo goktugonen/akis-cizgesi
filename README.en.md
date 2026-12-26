@@ -12,7 +12,7 @@
 [![Version](https://img.shields.io/badge/version-0.1.0-0066d6)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0066d6)](LICENSE)
 
-[Quick start](#quick-start) · [Features](#features) · [Bipartite networks](#from-a-bipartite-to-a-one-mode-network) · [Validation](#validation-and-limits) · [Documentation](#documentation) · [Citation](#citation)
+[Quick start](#quick-start) · [Method](#learn-the-method-in-five-minutes) · [Prepare data](#prepare-your-data) · [Metrics and formulas](#metrics-and-formulas) · [Which measure](#which-measure-for-which-question) · [Documentation](#documentation) · [Citation](#citation)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/en-akis-koyu.png">
@@ -30,16 +30,12 @@ In a stream graph, time is a dimension of the network. Density, degree, cliques 
 ## Quick start
 
 1. Download [`index.html`](index.html) and double-click it to open it in your browser. No installation or internet connection is needed.
-2. Pick one of the built-in examples, or drop your CSV, TSV or JSON file onto the window.
-3. Confirm the column mapping and the observation period.
+2. Open one of the built-in examples and look around.
+3. Fill in the [Excel template](sablonlar/template.xlsx), or drop your own `.xlsx` or `.csv` file onto the window. See [prepare your data](#prepare-your-data) for the rules.
+4. Confirm the columns and the observation span on the screen that opens, then press **Import**.
+5. Start with the **Measures** view; [this table](#which-measure-for-which-question) shows which measure answers which question.
 
-```csv
-source,target,start,end
-Ada,Baran,2020-01-05,2020-03-01
-Baran,Cem,2020-02-10,
-```
-
-Times can be dates or numbers. An empty end means that the link lasts until the end of the observation period. Data is processed in the browser and never leaves your computer.
+Data is processed in the browser and never leaves your computer.
 
 ## Features
 
@@ -67,17 +63,253 @@ Times can be dates or numbers. An empty end means that the link lasts until the 
   </tr>
 </table>
 
-<sub>The people, countries and organisations in the screenshots are fictional.</sub>
+<sub>The people and projects in the screenshots are fictional.</sub>
+
+## Learn the method in five minutes
+
+A **stream graph** is a network that also records when each relation starts and ends. Take three people observed for ten days. Filled squares are the time during which two people are linked:
+
+```text
+day         0  1  2  3  4  5  6  7  8  9  10
+Ada–Baran   ■■■■■■■■■■■■■■■■■■·············   0–6
+Baran–Cem   ············■■■■■■■■■■■■······   4–8
+Ada–Cem     ···············■■■■■■·········   5–7
+```
+
+You can try this data yourself with [`ilk-ornek.csv`](examples/ilk-ornek.csv).
+
+1. **Count time.** Ada–Baran are linked for 6 days, Baran–Cem for 4 and Ada–Cem for 2; 12 days in total.
+2. **Number of links.** 12 / 10 = **1.2**. On a random day there are 1.2 links on average. A static network would just say “3 links”.
+3. **Density.** Three pairs could have been linked for ten days: 12 / 30 = **0.4**. A static network would say 1, because everyone was linked at some point.
+4. **Degree.** Baran's neighbourhoods last 6 + 4 = 10 days: 10 / 10 = **1**. Ada's degree is 0.8 and Cem's is 0.6.
+5. **Clique.** All three are linked together only between 5 and 6. The group exists, but it lasted one day.
+6. **Path.** Something leaving Ada on day 0 reaches Cem on day 4 through Baran. The direct link is shorter, but one has to wait until day 5. The order of time decides who can reach whom.
+
+This is the core of the method: whatever you *count* in a static network, you measure here by its *duration*. If nodes and links never change, all measures equal the familiar network measures.
+
+## Prepare your data
+
+One row is one period of one relation. The easiest way is to download the [Excel template](sablonlar/template.xlsx) and replace the sample rows with your own. The tool opens `.xlsx`, `.csv`, `.tsv` and `.json` files directly; cells copied from Excel can also be added with **Paste table**.
+
+### Link table (required)
+
+| Column | Type | Required | Meaning |
+|---|---|---|---|
+| `source`, `kaynak` | Text | Yes | Name of the first node. The top node in a bipartite network |
+| `target`, `hedef` | Text | Yes | Name of the second node. The bottom node in a bipartite network |
+| `start`, `baslangic` | Date or number | Yes* | When the link starts. Empty cell: since the start of observation |
+| `end`, `bitis` | Date or number | No | When the link ends. Empty cell: still ongoing. If the column is missing, links are instantaneous |
+| `time`, `zaman` | Date or number | No | *Instead of a start: a single time column for instantaneous events |
+| `weight`, `agirlik` | Number | No | Strength, frequency or amount of the link |
+
+The order of columns does not matter. If your names differ, map them by hand on the import screen. In Excel the table looks like this:
+
+| | A | B | C | D |
+|---|---|---|---|---|
+| **1** | source | target | start | end |
+| **2** | Aylin | Project 1 | 2020-01-15 | 2021-06-30 |
+| **3** | Bora | Project 1 | 2020-03-01 | |
+| **4** | Bora | Project 2 | 2021-09-01 | 2022-02-28 |
+
+The same table as CSV:
+
+```csv
+source,target,start,end
+Aylin,Project 1,2020-01-15,2021-06-30
+Bora,Project 1,2020-03-01,
+Bora,Project 2,2021-09-01,2022-02-28
+```
+
+### Node table (optional)
+
+Add it when nodes are not present for the whole observation (they join later or leave), or when they belong to groups. In Excel it goes on a second sheet named `Nodes`; with CSV, drop both files together.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | Text | Name of the node, spelled exactly as in the link table |
+| `start`, `end` | Date or number | Period in which the node is present. Two rows for two separate periods |
+| `side` | `top` or `bottom` | Bipartite networks only |
+| `group` | Text | Cluster name; loaded into the Clusters view |
+
+### The kind of your network
+
+| Kind | Example | How to choose it |
+|---|---|---|
+| Plain | Contacts between people | Default |
+| Bipartite | People and projects, authors and papers, customers and products | Chosen automatically when the two columns share no name |
+| Directed | Sender and receiver, citing and cited | Turn on “Directed” on import |
+| Weighted | Amount, frequency, strength | Automatic when there is a weight column |
+
+### Common mistakes
+
+- **Wide tables.** A table with people in rows and years in columns is not read. Each period of a relation needs its own row.
+- **Interrupted relations.** Write two rows for a link that ends and starts again; a single row counts the gap as linked.
+- **Spelling.** `Bora` and `bora` are two different nodes.
+- **Day and month order.** `05/01/2020` is read as 5 January. To avoid doubt, write `2020-01-05` or keep the cell as a date in Excel.
+- **Years only.** `2020` is treated as a plain number, which works for calculations in years. Do not mix years and full dates in one column.
+- **Observation span.** Ratios are divided by the length of the observation. If you observed longer than the first and last dates in the data, enter the span on the import screen.
+- **Old formats.** `.xls` and password-protected files cannot be opened; save them again as `.xlsx`.
+
+In a JSON file, `T` is the observation span, `nodes` lists nodes and `links` lists links with their `times`; `directed`, `bipartite`, `weighted` and `discrete` can be set to `true`. See the files in [`examples`](examples).
+
+## Metrics and formulas
+
+Measures fall into seven classes. In the tool, tap a measure to see its definition.
+
+| Class | Question | Source |
+|---|---|---|
+| 1. Size and presence | How large is the network, how long are nodes present? | [1] |
+| 2. Density | What share of possible links exists? | [1] |
+| 3. Degree | Who is how connected? | [1] |
+| 4. Clustering | Are neighbours linked to each other? | [1] |
+| 5. Structure | Which groups, and when? | [1] |
+| 6. Paths and centrality | Who reaches whom, and how fast? | [1] |
+| 7. Extensions | What are the counterparts in weighted, bipartite and directed networks? | [2] |
+
+<sub>[1] Latapy, Viard, Magnien (2018) · [2] Latapy, Magnien, Viard (2021)</sub>
+
+### Notation
+
+| Symbol | Meaning |
+|---|---|
+| $`T`$ | Observation span |
+| $`V`$ | Nodes |
+| $`W\subseteq T\times V`$ | Which node is present at which times |
+| $`E\subseteq T\times V\otimes V`$ | Which two nodes are linked at which times |
+| $`T_v`$, $`T_{uv}`$ | Times at which node $`v`$ is present and pair $`uv`$ is linked |
+| $`V_t`$, $`E_t`$, $`G_t`$ | Nodes, links and network at time $`t`$ |
+| $`N(v)`$ | Neighbourhood of $`v`$: pairs $`(t,u)`$ |
+| $`\lvert X\rvert`$ | Size: duration for times, total duration for $`W`$ and $`E`$ |
+
+### 1. Size and presence
+
+| Measure | Formula | How to read it |
+|---|---|---|
+| Coverage | $`\mathrm{cov}(S)=\frac{\lvert W\rvert}{\lvert T\rvert\cdot\lvert V\rvert}`$ | 1 means every node is always present |
+| Number of nodes | $`n=\frac{\lvert W\rvert}{\lvert T\rvert}`$ | Expected number of nodes at a random time; a node present half the time counts 0.5 |
+| Number of links | $`m=\frac{\lvert E\rvert}{\lvert T\rvert}`$ | Expected number of links at a random time |
+| Node duration | $`k=\frac{\lvert W\rvert}{\lvert V\rvert}`$ | Mean presence of a node |
+| Link duration | $`l=\frac{\lvert E\rvert}{\lvert V\otimes V\rvert}`$ | Mean linked time of a pair of nodes |
+| Uniformity | $`\frac{\sum_{uv}\lvert T_u\cap T_v\rvert}{\sum_{uv}\lvert T_u\cup T_v\rvert}`$ | How far node presence times overlap |
+| Compactness | $`c=\frac{\lvert W\rvert}{\lvert T'\rvert\cdot\lvert V'\rvert}`$ | 1 means all are present over one same interval. $`T'`$, $`V'`$: smallest interval and node set enclosing $`W`$ |
+
+### 2. Density
+
+| Measure | Formula | How to read it |
+|---|---|---|
+| Density | $`\delta(S)=\frac{\sum_{uv}\lvert T_{uv}\rvert}{\sum_{uv}\lvert T_u\cap T_v\rvert}`$ | Probability that two nodes present at the same time are linked |
+| Node density | $`\delta(v)=\frac{\sum_{u}\lvert T_{uv}\rvert}{\sum_{u\neq v}\lvert T_u\cap T_v\rvert}`$ | Probability that $`v`$ is linked to a random other node present with it |
+| Pair density | $`\delta(uv)=\frac{\lvert T_{uv}\rvert}{\lvert T_u\cap T_v\rvert}`$ | Share of their common time during which two nodes are linked |
+| Density at a time | $`\delta(t)=\frac{\lvert E_t\rvert}{\lvert V_t\otimes V_t\rvert}`$ | Usual density of the network at time $`t`$ |
+
+### 3. Degree
+
+| Measure | Formula | How to read it |
+|---|---|---|
+| Degree | $`d(v)=\frac{\lvert N(v)\rvert}{\lvert T\rvert}=\sum_{u}\frac{\lvert T_{uv}\rvert}{\lvert T\rvert}`$ | Mean number of neighbours over the whole observation |
+| Expected degree | $`\hat d(v)=\frac{\lvert N(v)\rvert}{\lvert T_v\rvert}`$ | Mean number of neighbours while the node is present |
+| Degree at a time | $`d(t)=\frac{2\lvert E_t\rvert}{\lvert V\rvert},\quad \hat d(t)=\frac{2\lvert E_t\rvert}{\lvert V_t\rvert}`$ | Mean at time $`t`$ over all nodes, or over those present |
+| Average node degree | $`d(V)=\sum_{v}\frac{\lvert T_v\rvert}{\lvert W\rvert}\,d(v)`$ | Mean weighted by presence |
+| Average time degree | $`d(T)=\int_T\frac{\lvert V_t\rvert}{\lvert W\rvert}\,d(t)\,dt`$ | Mean over times, weighted by nodes present |
+| Degree of the stream | $`d(S)=\frac{2\lvert E\rvert}{\lvert T\rvert\cdot\lvert V\rvert},\quad \hat d(S)=\frac{2\lvert E\rvert}{\lvert W\rvert}`$ | Mean over all of $`T\times V`$, or over $`W`$ only |
+
+### 4. Clustering
+
+| Measure | Formula | How to read it |
+|---|---|---|
+| Clustering coefficient | $`cc(v)=\frac{\sum_{uw}\lvert T_{vu}\cap T_{vw}\cap T_{uw}\rvert}{\sum_{uw}\lvert T_{vu}\cap T_{vw}\rvert}`$ | Probability that two nodes linked to $`v`$ at the same time are also linked together |
+| Transitivity ratio | $`tr(S)=\frac{\lvert\triangledown\rvert}{\lvert\vee\rvert}`$ | Share, in time, of connected triplets that are triangles |
+| Average node clustering | $`cc(V)=\sum_{v}\frac{\lvert T_v\rvert}{\lvert W\rvert}\,cc(v)`$ | Mean weighted by presence |
+| Time and stream clustering | $`cc(T)=\int_T\frac{\lvert V_t\rvert}{\lvert W\rvert}\,cc(t)\,dt,\quad cc(S)=\frac{\sum_v\int_{T_v}cc_t(v)\,dt}{\lvert T\rvert\cdot\lvert V\rvert}`$ | Time averages of instantaneous transitivity and of instantaneous node clustering |
+
+### 5. Structure
+
+| Measure | Definition | How to read it |
+|---|---|---|
+| Clique | Set of nodes and times whose members are all linked at each instant | The tool lists cliques that cover one time interval and cannot be extended: “these five were all linked between these dates” |
+| Weak component | Parts connected when the direction of time is ignored | How many disconnected parts the stream has |
+| Strong component | Nodes that reach each other at the same time, with the interval over which they do | When the network merges and when it splits |
+| k-core | Largest set in which every member has at least $`k`$ neighbours inside the set at each instant | Who forms the tightly linked centre, and when |
+| Density within and between clusters | $`\delta(F)=\frac{\sum_{i}\sum_{uv}\lvert T^{C_i}_{uv}\rvert}{\sum_{i}\sum_{uv}\lvert T^{C_i}_u\cap T^{C_i}_v\rvert}`$ | Whether your groups are linked more inside than outside. The density between clusters is the same ratio for nodes of different clusters |
+
+### 6. Paths and centrality
+
+A path is a sequence of links that never goes back in time. In the tool, each link crossing can be given a delay of $`\gamma`$.
+
+| Measure | Definition | How to read it |
+|---|---|---|
+| Foremost path | Path that arrives earliest | Its cost is the time to reach |
+| Shortest path | Path with the fewest hops | Its number of hops is the distance $`\partial`$ |
+| Fastest path | Path with the least time between departure and arrival | Its duration is the latency $`\ell`$ |
+| Closeness | $`\mathcal C_t(v)=\sum_{u}\int_{s}\frac{ds}{c_t(v,(s,u))}`$ | How cheaply others are reached when starting at $`t`$; the cost $`c_t`$ is hops or time |
+| Betweenness | $`\mathcal B(X)=\sum_{u,w}\int_{T_u}\int_{T_w}\frac{\sigma((i,u),(j,w),X)}{\sigma((i,u),(j,w))}\,dj\,di`$ | Share of shortest fastest paths that go through $`X`$; finds bridging nodes and times |
+
+The diameter of the stream is its largest finite distance; the largest finite latency is its *lapse* and the largest finite time to reach is its *flood time*.
+
+### 7. Extensions
+
+**Weighted streams.** $`\omega(t,uv)`$ is the weight of the link at time $`t`$.
+
+| Measure | Formula | How to read it |
+|---|---|---|
+| Strength | $`s(v)=\frac{1}{\lvert T\rvert}\sum_{u}\int_{T_{uv}}\omega(t,uv)\,dt`$ | Weighted counterpart of degree |
+| Degree and strength combined | $`d(v)\left(\frac{s(v)}{d(v)}\right)^{\alpha}`$ | $`\alpha=0`$ is degree only, $`\alpha=1`$ is strength only |
+| Weighted density | $`\frac{\sum_{uv}\int_{T_{uv}}\omega(t,uv)\,dt}{\omega_{\max}\cdot\lvert E\rvert}`$ | How close existing links are to the strongest one. A version over all possible links is given too |
+| Weighted clustering | $`\frac{\sum_{\text{closed}}\int\omega_{\text{triplet}}}{\sum_{\text{all}}\int\omega_{\text{triplet}}}`$ | Weight share of triplets that close into triangles. A triplet is valued by product, mean, geometric mean, maximum or minimum; the Barrat coefficient is computed too |
+
+**Bipartite streams.** $`\top`$ are the top nodes and $`\bot`$ the bottom nodes.
+
+| Measure | Formula | How to read it |
+|---|---|---|
+| Bipartite density | $`\delta(S)=\frac{\lvert E\rvert}{\sum_{u\in\top,\,v\in\bot}\lvert T_u\cap T_v\rvert}`$ | Only pairs of a top and a bottom node count as possible; use this density for such data |
+| Average top and bottom degree | $`d_\top=\frac{\sum_{v\in\top}\lvert T_v\rvert\,d(v)}{\sum_{v\in\top}\lvert T_v\rvert}`$ | $`d_\bot`$ is the same formula for bottom nodes |
+| Jaccard coefficient | $`cc(uv)=\frac{\lvert N(u)\cap N(v)\rvert}{\lvert N(u)\cup N(v)\rvert}`$ | How far two nodes on the same side share the same neighbours at the same time |
+| Redundancy | $`rc(v)=\frac{\lvert\{(t,uw):u,w\in N_t(v),\ \exists x\neq v:\ u,w\in N_t(x)\}\rvert}{\lvert\{(t,uw):u,w\in N_t(v)\}\rvert}`$ | If $`v`$ were removed, how many pairs of its neighbours would stay linked in the projection |
+| Transitivity | $`\frac{\lvert\bowtie\rvert}{\lvert\mathsf N\rvert}`$ | Share of four-node paths that close. A five-node version $`cc^{*}`$ is available too |
+
+**Directed streams.** Links go from $`u`$ to $`v`$.
+
+| Measure | Formula | How to read it |
+|---|---|---|
+| Directed density | $`\delta(S)=\frac{\lvert E\rvert}{\sum_{(u,v)\in V\times V}\lvert T_u\cap T_v\rvert}`$ | Pairs are ordered and self-loops are possible |
+| Out- and in-degree | $`d^{+}(v)=\sum_u\frac{\lvert T_{v,u}\rvert}{\lvert T\rvert},\quad d^{-}(v)=\sum_u\frac{\lvert T_{u,v}\rvert}{\lvert T\rvert}`$ | Mean number of links it sends and receives. The weighted versions are $`s^{+}`$ and $`s^{-}`$ |
+| Cyclic and transitive clustering | $`u\to v\to w\to u,\qquad u\to v\to w,\ u\to w`$ | Share of directed triplets closed by a cycle, and by a shortcut |
+
+### Transformations
+
+| Transformation | Result | What it is for |
+|---|---|---|
+| Substream, k-core | The nodes and times you select | Studying one period or group on its own |
+| Δ-analysis | $`T^{\Delta}_{uv}=\{t:\ \exists t^{\prime}\in T_{uv},\ \lvert t-t^{\prime}\rvert\le\Delta/2\}`$ | Turning instantaneous events (messages, transactions) into lasting links |
+| Weight threshold | $`\omega(t,uv)\ge\tau`$ | Removing weak links |
+| Projection | See the section below | Going from two kinds of nodes to one |
+| Line stream | Each link becomes a node | Studying relations rather than nodes |
+| Quotient stream | Each cluster becomes a node | Seeing relations between groups |
+| Union, intersection | What is in either stream, or in both | Comparing two kinds of relation or two sources |
+
+## Which measure for which question
+
+| Your question | Where to look |
+|---|---|
+| Is the network getting denser? | Measures › Time, $`\delta(t)`$ |
+| Who is most connected over the whole period? | Measures › Nodes, degree |
+| Who joined late but is highly connected? | Measures › Nodes, expected degree |
+| Which relation is most lasting? | Measures › Links, duration and pair density |
+| Who formed a group together, and when? | Structure › Cliques |
+| From whom to whom could something spread, and how fast? | Paths › Find and Reach |
+| Which nodes act as bridges? | Paths › Centrality, betweenness |
+| Do groups I already know really separate? | Clusters |
+| Which two people share the most projects? | Measures › Extension, pair overlap; Transform › Top projection |
 
 ## From a bipartite to a one-mode network
 
-A stream with two kinds of nodes, such as countries and organisations or authors and papers, is turned into a stream with a single kind of node with **Transform › Top projection**. In the result, two nodes are linked for as long as they share a neighbour, and this link changes over time. There are three choices of link weight:
+A stream with two kinds of nodes, such as people and projects or authors and papers, is turned into a stream with a single kind of node with **Transform › Top projection**. In the result, two nodes are linked for as long as they share a neighbour, and this link changes over time. There are three choices of link weight:
 
 | Weight | Meaning |
 |---|---|
 | Unweighted | At least one common neighbour at that time |
-| Common neighbours | Number of common neighbours at that time |
-| Jaccard coefficient | Common neighbours divided by all neighbours of the two nodes at that time |
+| Common neighbours | $`\omega(t,uv)=\lvert N_t(u)\cap N_t(v)\rvert`$ |
+| Jaccard coefficient | $`\omega(t,uv)=\frac{\lvert N_t(u)\cap N_t(v)\rvert}{\lvert N_t(u)\cup N_t(v)\rvert}`$ |
 
 Jaccard reduces the effect by which nodes with many neighbours look close to everyone.
 
@@ -123,7 +355,7 @@ These documents are in Turkish for now.
 
 | Document | Contents |
 |---|---|
-| [Data format](docs/veri-bicimi.md) | CSV and JSON structure, node table, kinds of time |
+| [Data format](docs/veri-bicimi.md) | Excel, CSV and JSON structure, kinds of time |
 | [Definitions and interpretation](docs/tanimlar.md) | Computed concepts, differences from the papers |
 | [Function reference](docs/api.md) | Interface of the computational core |
 | [Contributing](CONTRIBUTING.md) | Development steps and rules |

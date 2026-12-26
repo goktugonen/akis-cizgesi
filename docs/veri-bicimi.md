@@ -4,18 +4,18 @@ Veri tarayıcıda okunur ve bilgisayardan çıkmaz.
 
 ## Bağlantı tablosu (zorunlu)
 
-CSV ya da TSV. Her satır iki düğümün bir zaman aralığında bağlı olduğunu söyler. Aynı ikili birden çok satırda geçebilir.
+Excel (`.xlsx`), CSV ya da TSV. Her satır iki düğümün bir zaman aralığında bağlı olduğunu söyler. Aynı ikili birden çok satırda geçebilir.
 
 ```csv
-ulke,orgut,ilk_tarih,son_tarih
-Aldoria,Örgüt 01,2017-03-28,
-Dravia,Örgüt 01,2017-05-04,2021-06-30
+kaynak,hedef,baslangic,bitis
+Aylin,Proje 1,2020-03-28,
+Bora,Proje 1,2020-05-04,2021-06-30
 ```
 
 | Rol | Tanınan sütun adlarından bazıları | Not |
 |---|---|---|
-| Birinci düğüm | `kaynak`, `source`, `u`, `ulke`, `country` | İki parçalı veride üst düğüm (⊤) |
-| İkinci düğüm | `hedef`, `target`, `v`, `orgut` | İki parçalı veride alt düğüm (⊥) |
+| Birinci düğüm | `kaynak`, `source`, `u`, `kisi` | İki parçalı veride üst düğüm (⊤) |
+| İkinci düğüm | `hedef`, `target`, `v` | İki parçalı veride alt düğüm (⊥) |
 | Başlangıç | `baslangic`, `start`, `ilk_tarih` | Boşsa gözlemin başı |
 | Bitiş | `bitis`, `end`, `son_tarih` | Boşsa gözlemin sonu |
 | Tek an | `t`, `time`, `zaman` | Başlangıç ve bitiş yoksa; istenirse sabit süre verilir |
@@ -25,13 +25,17 @@ Sütunlar tanınmazsa ya da yanlış eşleşirse içe aktarma ekranında elle se
 
 **Dikkat:** bitişi boş satırlar gözlemin sonuna uzatılır. Verinizin gerçek gözlem aralığı tablodaki ilk ve son tarihten genişse aralığı içe aktarma ekranında kendiniz verin; yoğunluk ve derece gibi bütün oranlar bu aralığa bölünür.
 
+## Excel
+
+[`sablon.xlsx`](../sablonlar/sablon.xlsx) hazır başlangıç noktasıdır. `Bağlantılar` (ya da `Links`) adlı sayfa bağlantı tablosu, `Düğümler` (ya da `Nodes`) adlı sayfa düğüm tablosu olarak alınır. Bu adlar yoksa araç sayfaları sütunlarına bakarak ayırır. Tarih biçimli hücreler tarih, formüllü hücreler son hesaplanan değerleriyle okunur; gizli sayfalar atlanır. Excel 1900'den önceki günleri tarih olarak tutamaz; onları `1890-05-01` gibi metin yazın.
+
 ## Düğüm tablosu (isteğe bağlı)
 
 Düğümlerin hangi zamanlarda mevcut olduğunu ve grubunu verir. Verilmezse her düğüm bütün gözlem boyunca mevcut sayılır.
 
 ```csv
 id,start,end,group
-Aldoria,1999-03-12,,A
+Aylin,2020-01-01,,A
 ```
 
 Bağlantılar iki ucunun da mevcut olduğu zamana kırpılır.

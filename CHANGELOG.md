@@ -2,6 +2,13 @@
 
 Sürümler [anlamsal sürümleme](https://semver.org/lang/tr/) kuralını izler.
 
+## Yayımlanmamış
+
+- Excel (`.xlsx`) dosyaları doğrudan açılır; Türkçe ve İngilizce şablon eklendi.
+- README iki dilde yöntemi, veri hazırlamayı ve ölçülerin formüllerini anlatır.
+- Hata iletileri İngilizce arayüzde İngilizcedir.
+- İki parçalı örnek, kişiler ve projelerden oluşan genel bir örnekle değişti.
+
 ## 0.1.0 (2026-12-26)
 
 İlk sürüm.

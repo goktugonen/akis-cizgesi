@@ -3,8 +3,10 @@ import { StreamView, CATS } from './streamview.js';
 import { stepChart, GraphView } from './charts.js';
 import { createStream, toSpec, instant, inducedGraph } from '../core/index.js';
 import { last } from '../core/time.js';
-import { splitTable, guessRoles, tableToSpec, parseTime, formatDate, specToCSV } from '../core/io.js';
-import { EXAMPLES } from './examples.js';
+import { readXLSX } from '../core/xlsx.js';
+import { splitTable, toTable, norm, guessRoles, tableToSpec, parseTime, formatDate, specToCSV } from '../core/io.js';
+import { message } from './messages.js';
+import { EXAMPLES, sablonTr, sablonEn } from './examples.js';
 
 // ── Durum ve hesap işçisi ─────────────────────────────────────────────────
 
@@ -34,7 +36,7 @@ function boot() {
     jobs.delete(data.id);
     data.error ? j.reject(new Error(data.error)) : j.resolve(data.result);
   };
-  worker.onerror = (e) => { for (const j of jobs.values()) j.reject(new Error(e.message || 'Worker')); jobs.clear(); };
+  worker.onerror = (e) => { for (const j of jobs.values()) j.reject(new Error(message(e.message) || 'Worker')); jobs.clear(); };
 }
 function run(op, args, progress) {
   if (!worker) boot();
@@ -62,7 +64,7 @@ function later(op, args, paint, o = {}) {
     const bar = h('i'), wait = h('div', { class: 'wait' }, h('span', { class: 'spinner' }), h('span', null, o.busy || L('Hesaplanıyor', 'Computing')), h('div', { class: 'progress' }, bar), button(L('Durdur', 'Stop'), cancel, { kind: 'plain' }));
     const tm = setTimeout(() => box.replaceChildren(wait), 140);
     compute(op, args, (p) => { bar.style.width = `${p * 100}%`; }).then((r) => { clearTimeout(tm); box.replaceChildren(...[paint(r)].flat()); box.classList.add('in'); })
-      .catch((e) => { clearTimeout(tm); box.replaceChildren(e.stopped ? ask(L('Hesap durduruldu.', 'Stopped.')) : h('p', { class: 'error' }, e.message)); });
+      .catch((e) => { clearTimeout(tm); box.replaceChildren(e.stopped ? ask(L('Hesap durduruldu.', 'Stopped.')) : h('p', { class: 'error' }, message(e.message))); });
   };
   const ask = (note) => h('div', { class: 'ask' }, h('p', null, note), button(L('Hesapla', 'Compute'), go, { kind: 'filled' }));
   if (o.ask && !known(op, args)) box.append(ask(o.ask)); else go();
@@ -71,7 +73,7 @@ function later(op, args, paint, o = {}) {
 
 function push(spec, name, { reset = false } = {}) {
   let S;
-  try { S = createStream(spec); } catch (e) { toast(e.message, 'error'); return false; }
+  try { S = createStream(spec); } catch (e) { toast(message(e.message), 'error'); return false; }
   if (!S.V.length) { toast(L('Sonuç boş: düğüm kalmadı.', 'Empty result: no nodes left.'), 'error'); return false; }
   if (reset) { app.layers = []; app.cur = -1; app.cache.clear(); app.clusters = []; app.form = {}; cancel(); }
   app.layers = app.layers.slice(0, app.cur + 1);
@@ -126,9 +128,9 @@ const swatch = (i) => h('i', { class: 'swatch', style: { background: color(i) } 
 
 function viewData() {
   const l = layer();
-  const file = h('input', { type: 'file', accept: '.csv,.tsv,.txt,.json', multiple: true, class: 'hidden', onChange: (e) => readFiles([...e.target.files]) });
+  const file = h('input', { type: 'file', accept: '.xlsx,.csv,.tsv,.txt,.json', multiple: true, class: 'hidden', onChange: (e) => readFiles([...e.target.files]) });
   const drop = h('div', { class: 'drop' }, icon('upload', 34), h('h2', null, L('Verinizi buraya bırakın', 'Drop your data here')),
-    h('p', null, L('CSV, TSV ya da JSON. Her satır bir bağlantı: iki düğüm, başlangıç ve bitiş. Dosya bilgisayarınızdan çıkmaz.', 'CSV, TSV or JSON. One link per row: two nodes, a start and an end. The file never leaves your computer.')),
+    h('p', null, L('Excel, CSV ya da JSON. Her satır bir bağlantı: iki düğüm, başlangıç ve bitiş. Dosya bilgisayarınızdan çıkmaz.', 'Excel, CSV or JSON. One link per row: two nodes, a start and an end. The file never leaves your computer.')),
     h('div', { class: 'actions' }, button(L('Dosya seç', 'Choose file'), () => file.click(), { kind: 'filled' }), button(L('Tablo yapıştır', 'Paste table'), pasteSheet, { kind: 'tinted' })), file);
   const S = l?.S;
   return [drop,
@@ -139,6 +141,7 @@ function viewData() {
       h('div', { class: 'row actions-row' }, button('JSON', () => save(`${slug(l.name)}.json`, JSON.stringify({ name: l.name, ...l.spec }, null, 1), 'application/json'), { kind: 'plain', icon: 'down' }), button(L('Bağlantı CSV', 'Links CSV'), () => save(`${slug(l.name)}-baglantilar.csv`, specToCSV(l.spec, show).links), { kind: 'plain', icon: 'down' }), button(L('Düğüm CSV', 'Nodes CSV'), () => save(`${slug(l.name)}-dugumler.csv`, specToCSV(l.spec, show).nodes), { kind: 'plain', icon: 'down' }))]),
     group(L('Örnekler', 'Examples'), EXAMPLES.map((x) => rowButton(L(...x.name), L(...x.note), () => openExample(x)))),
     group(L('Veri biçimi', 'Data format'), [
+      rowButton(L('Excel şablonunu indir', 'Download the Excel template'), L('Örnek satırlı bağlantı ve düğüm sayfaları, sütun açıklamaları', 'Link and node sheets with sample rows, and column notes'), () => save(L('sablon.xlsx', 'template.xlsx'), new Blob([L(sablonTr, sablonEn)]))),
       h('div', { class: 'row block' }, h('p', null, L('Bağlantı tablosu (zorunlu). Sütun adları Türkçe ya da İngilizce olabilir; yükleme sırasında elle de eşleştirilir.', 'Link table (required). Column names may be Turkish or English; you can also map them by hand on import.')), h('pre', null, 'kaynak,hedef,baslangic,bitis,agirlik\nA,B,2001-05-01,2009-12-31,1\nA,C,2003-01-15,,2'),
         h('p', null, L('Boş bitiş “hâlâ sürüyor” demektir. Zamanlar sayı ya da tarih (2001-05-01, 01.05.2001, 2001-05) olabilir. Tek zaman sütunu varsa bağlantı anlıktır. Başlıksız “t u v” ve “b e u v” dosyaları da tanınır.', 'An empty end means “still ongoing”. Times may be numbers or dates (2001-05-01, 01.05.2001, 2001-05). With a single time column links are instantaneous. Header-less “t u v” and “b e u v” files are recognised too.'))),
       h('div', { class: 'row block' }, h('p', null, L('Düğüm tablosu (isteğe bağlı). Düğümlerin mevcut olduğu zamanlar, tarafı ve grubu. İki dosyayı birlikte bırakın.', 'Node table (optional). Node presence times, side and group. Drop both files together.')), h('pre', null, 'id,baslangic,bitis,taraf,grup\nA,1995-01-01,,ust,Kuzey'))])];
@@ -153,29 +156,40 @@ function openExample(x) {
     if (x.json) spec = x.json;
     else { const t = splitTable(x.csv), n = x.nodes && splitTable(x.nodes); spec = tableToSpec(t, guessRoles(t), { ...x.opts, nodeTab: n, nodeRoles: n && guessRoles(n, 'nodes') }).spec; }
     if (push(spec, L(...x.name), { reset: true })) go('stream');
-  } catch (e) { toast(e.message, 'error'); }
+  } catch (e) { toast(message(e.message), 'error'); }
 }
 function pasteSheet() {
   const ta = h('textarea', { class: 'input area', rows: 12, placeholder: 'kaynak,hedef,baslangic,bitis' });
   sheet(L('Tablo yapıştır', 'Paste table'), ta, [{ label: L('Devam', 'Continue'), run: (close) => { if (!ta.value.trim()) return; close(); importText([{ name: L('yapıştırılan', 'pasted'), text: ta.value }]); } }]);
 }
+/** Dosya → [{ name, text }] ya da Excel sayfa sayfa [{ name, sheet, tab }]. */
+async function readFile(f) {
+  const buf = await f.arrayBuffer(), head = new Uint8Array(buf.slice(0, 4));
+  if (head[0] === 0x50 && head[1] === 0x4b) return (await readXLSX(buf)).map((s) => ({ name: f.name, sheet: s.name, tab: toTable(s.rows) }));
+  if (head[0] === 0xd0 && head[1] === 0xcf) throw new Error(L('Eski .xls ya da parolalı dosya açılamıyor. Excel’de “Farklı Kaydet” ile parolasız .xlsx olarak kaydedin.', 'Old .xls or password-protected files cannot be opened. Save as .xlsx without a password in Excel.'));
+  let text = new TextDecoder('utf-8').decode(buf);
+  if (text.includes('\uFFFD')) text = new TextDecoder('windows-1254').decode(buf);
+  return [{ name: f.name, text }];
+}
 async function readFiles(files) {
   if (!files.length) return;
-  try { importText(await Promise.all(files.map(async (f) => { const b = await f.arrayBuffer(); let text = new TextDecoder('utf-8').decode(b); if (text.includes('\uFFFD')) text = new TextDecoder('windows-1254').decode(b); return { name: f.name, text }; }))); }
-  catch (e) { toast(e.message, 'error'); }
+  try { importText((await Promise.all(files.map(readFile))).flat()); } catch (e) { toast(message(e.message), 'error'); }
+}
+const isLinks = (t) => { const g = guessRoles(t.tab); return ['u', 'v'].every((r) => g[r] !== undefined && !/^(id|name|ad|dugum)$/i.test(t.tab.header[g[r]])) && (g.b !== undefined || g.t !== undefined); };
+/** Bağlantı ve düğüm tablosunu ayırır: önce sayfa adına, sonra sütunlara bakar. */
+function pickTables(tabs) {
+  const named = (re) => tabs.find((t) => t.sheet && re.test(norm(t.sheet)));
+  const nodes = named(/^(dugum|node)/) || (tabs.length > 1 && tabs.find((t) => t.tab.header && guessRoles(t.tab, 'nodes').id !== undefined && !isLinks(t))) || (tabs.length === 2 && !tabs[1].sheet && tabs[1]) || null;
+  return { nodes, links: named(/^(baglanti|link|edge)/) || tabs.find((t) => t !== nodes) };
 }
 function importText(files) {
   try {
-    const j = files.find((f) => /^\s*\{/.test(f.text));
+    const j = files.find((f) => /^\s*\{/.test(f.text || ''));
     if (j) { const s = JSON.parse(j.text); if (!Array.isArray(s.links)) throw new Error(L('JSON içinde "links" dizisi yok', 'JSON has no "links" array')); if (push(readJSON(s), s.name || j.name.replace(/\.json$/i, ''), { reset: true })) go('stream'); return; }
-    const tabs = files.map((f) => ({ ...f, tab: splitTable(f.text) }));
-    let nodes = null, links = tabs[0];
-    if (tabs.length > 1) {
-      const isNode = (t) => t.tab.header && guessRoles(t.tab, 'nodes').id !== undefined && !(['u', 'v'].every((r) => { const g = guessRoles(t.tab)[r]; return g !== undefined && !/^(id|name|ad|dugum)$/i.test(t.tab.header[g]); }) && (guessRoles(t.tab).b !== undefined || guessRoles(t.tab).t !== undefined));
-      nodes = tabs.find(isNode) || tabs[1]; links = tabs.find((t) => t !== nodes);
-    }
+    const { links, nodes } = pickTables(files.map((f) => (f.tab ? f : { ...f, tab: splitTable(f.text) })));
+    if (!links) throw new Error(L('Dosyada bağlantı tablosu yok', 'The file has no link table'));
     importSheet(links, nodes);
-  } catch (e) { toast(e.message, 'error'); }
+  } catch (e) { toast(message(e.message), 'error'); }
 }
 /** JSON'daki tarih dizgilerini sayıya çevirir. */
 function readJSON(s) {
@@ -193,7 +207,7 @@ function importSheet(links, nodes) {
   const pick = (r, label) => field(label, select(cols, roles[r] === undefined ? '' : String(roles[r]), (v) => { if (v === '') delete roles[r]; else roles[r] = +v; }));
   const err = h('p', { class: 'error', hidden: true });
   sheet(L('Veriyi içe aktar', 'Import data'), [
-    group(L('Önizleme', 'Preview'), h('div', { class: 'table-scroll' }, h('table', null, tab.header && h('thead', null, h('tr', null, tab.header.map((c) => h('th', null, c)))), h('tbody', null, tab.rows.slice(0, 5).map((r) => h('tr', null, r.map((c) => h('td', null, c))))))), L(`${num(tab.rows.length)} satır${nodes ? `, düğüm tablosu: ${nodes.name}` : ''}`, `${num(tab.rows.length)} rows${nodes ? `, node table: ${nodes.name}` : ''}`)),
+    group(L('Önizleme', 'Preview'), h('div', { class: 'table-scroll' }, h('table', null, tab.header && h('thead', null, h('tr', null, tab.header.map((c) => h('th', null, c)))), h('tbody', null, tab.rows.slice(0, 5).map((r) => h('tr', null, r.map((c) => h('td', null, c))))))), L(`${num(tab.rows.length)} satır${nodes ? `, düğüm tablosu: ${nodes.sheet || nodes.name}` : ''}`, `${num(tab.rows.length)} rows${nodes ? `, node table: ${nodes.sheet || nodes.name}` : ''}`)),
     group(L('Sütunlar', 'Columns'), [pick('u', L('Birinci düğüm', 'First node')), pick('v', L('İkinci düğüm', 'Second node')), pick('b', L('Başlangıç', 'Start')), pick('e', L('Bitiş', 'End')), pick('t', L('Tek an (başlangıç yoksa)', 'Instant (if no start)')), pick('w', L('Ağırlık', 'Weight'))]),
     group(L('Akış türü', 'Stream kind'), [
       toggle(L('İki parçalı', 'Bipartite'), o.bipartite, (v) => { o.bipartite = v; }, L('Birinci sütun üst, ikinci sütun alt düğümler', 'First column top, second column bottom nodes')),
@@ -205,8 +219,8 @@ function importSheet(links, nodes) {
       const auto = tableToSpec(tab, roles, { ...o, nodeTab: nodes?.tab, nodeRoles }), T = o.from || o.to ? [o.from ? parse(o.from) : auto.spec.T[0], o.to ? parse(o.to) : auto.spec.T[1]] : undefined;
       if (T && T[1] < T[0]) throw new Error(L('T bitişi başlangıcından önce', 'T ends before it starts'));
       const r = T ? tableToSpec(tab, roles, { ...o, T, nodeTab: nodes?.tab, nodeRoles }) : auto;
-      if (push(r.spec, o.name, { reset: true })) { close(); go('stream'); if (r.warnings.length) toast(r.warnings.join(' '), 'error'); }
-    } catch (e) { err.textContent = e.message; err.hidden = false; err.scrollIntoView({ block: 'end' }); }
+      if (push(r.spec, o.name, { reset: true })) { close(); go('stream'); if (r.warnings.length) toast(message(r.warnings.join(' ')), 'error'); }
+    } catch (e) { err.textContent = message(e.message); err.hidden = false; err.scrollIntoView({ block: 'end' }); }
   } }]);
 }
 
@@ -364,7 +378,7 @@ function viewStructure() {
 // ── Yollar ────────────────────────────────────────────────────────────────
 
 const nodeSelect = (v, set) => select(layer().S.V.map((x) => [x, layer().S.label.get(x) || x]), v, set);
-const timeInput = (v, set) => input(show(v), (x) => { try { set(parse(x)); } catch (e) { toast(e.message, 'error'); } });
+const timeInput = (v, set) => input(show(v), (x) => { try { set(parse(x)); } catch (e) { toast(message(e.message), 'error'); } });
 function pathForm() {
   const S = layer().S, f = (app.form.path ||= {});
   if (f.key !== layer().key) Object.assign(f, { key: layer().key, u: S.V[0], v: S.V[S.V.length - 1], a: S.times.get(S.V[0])[0]?.b ?? S.T[0].b, w: last(S.times.get(S.V[S.V.length - 1]).at(-1) ?? S.T.at(-1), S.discrete), gamma: 0, delay: 0, result: null });
@@ -443,7 +457,7 @@ function clusterSheet(i = null) {
     group(null, field(L('Ad', 'Name'), input(st.name, (x) => { st.name = x.trim() || st.name; }))),
     group(L('Düğüm ve zaman seç', 'Pick nodes and time'), [h('div', { class: 'row block' }, chips), field(L('Başlangıç', 'Start'), timeInput(st.a, (x) => { st.a = x; })), field(L('Bitiş', 'End'), timeInput(st.b, (x) => { st.b = x; })), h('div', { class: 'row actions-row' }, button(L('Kümeye ekle', 'Add to cluster'), () => { if (!pick.size) return toast(L('Önce düğüm seçin', 'Pick nodes first')); ta.value = [ta.value.trim(), ...[...pick].map((v) => `${v}: ${show(st.a)}..${show(st.b)}`)].filter(Boolean).join('\n'); pick.clear(); chips.querySelectorAll('[aria-pressed=true]').forEach((x) => x.setAttribute('aria-pressed', 'false')); }, { kind: 'tinted' }))], L('Farklı düğümlere farklı zamanlar vermek için birkaç kez ekleyin.', 'Add several times to give different nodes different times.')),
     group(L('Küme', 'Cluster'), h('div', { class: 'row block' }, ta), L('Her satır bir düğüm: a: 1..4, 5..8', 'One node per line: a: 1..4, 5..8')), err],
-  [{ label: L('Kaydet', 'Save'), run: (close) => { try { const c = { name: st.name, set: parseCluster(ta.value) }; if (app.clusters.some((x, j) => x.name === c.name && j !== i)) throw new Error(L('Bu adda bir küme var', 'A cluster with this name exists')); if (old) app.clusters[i] = c; else app.clusters.push(c); close(); render(); } catch (e) { err.textContent = e.message; err.hidden = false; } } }]);
+  [{ label: L('Kaydet', 'Save'), run: (close) => { try { const c = { name: st.name, set: parseCluster(ta.value) }; if (app.clusters.some((x, j) => x.name === c.name && j !== i)) throw new Error(L('Bu adda bir küme var', 'A cluster with this name exists')); if (old) app.clusters[i] = c; else app.clusters.push(c); close(); render(); } catch (e) { err.textContent = message(e.message); err.hidden = false; } } }]);
 }
 /** Etkin akışta karşılığı olan kümeler. */
 const family = () => Object.fromEntries(app.clusters.map((c) => [c.name, Object.fromEntries(Object.entries(c.set).filter(([v]) => layer().S.times.has(v)))]).filter(([, s]) => Object.keys(s).length));
@@ -465,7 +479,7 @@ function viewClusters() {
 
 async function transform(kind, args, name, other) {
   try { const spec = await run('transform', { kind, args, other }); if (push({ ...spec, timeFormat: layer().spec.timeFormat }, name)) { go('stream'); toast(L(`“${name}” açıldı. Bütün ekranlar artık bu akışı çözümlüyor.`, `“${name}” opened. All views now analyse this stream.`)); return true; } }
-  catch (e) { if (!e.stopped) toast(e.message, 'error'); }
+  catch (e) { if (!e.stopped) toast(message(e.message), 'error'); }
   return false;
 }
 function viewTransform() {
@@ -474,8 +488,8 @@ function viewTransform() {
   const sel = { a, b, pick: new Set(S.V) }, d = { delta: Number(((b - a) / 20).toPrecision(2)) || 1, weighted: true }, tau = { v: 1 }, core = { k: 2 };
   if (S.discrete) d.delta = Math.max(1, Math.round(d.delta));
   const chips = () => { const el = h('div', { class: 'chips' }), draw = () => el.replaceChildren(...S.V.slice(0, 400).map((v) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(sel.pick.has(v)), onClick: (e) => { const on = !sel.pick.has(v); on ? sel.pick.add(v) : sel.pick.delete(v); e.currentTarget.setAttribute('aria-pressed', String(on)); } }, S.label.get(v) || v))); draw(); return [h('div', { class: 'actions' }, button(L('Hepsi', 'All'), () => { sel.pick = new Set(S.V); draw(); }, { kind: 'plain' }), button(L('Hiçbiri', 'None'), () => { sel.pick = new Set(); draw(); }, { kind: 'plain' })), el]; };
-  const second = (kind, name) => () => { const f = h('input', { type: 'file', accept: '.json,.csv,.tsv,.txt', onChange: async (e) => {
-    try { const t = await e.target.files[0].text(); let o; if (/^\s*\{/.test(t)) o = readJSON(JSON.parse(t)); else { const tab = splitTable(t); o = tableToSpec(tab, guessRoles(tab), { bipartite: S.bipartite, directed: S.directed, discrete: S.discrete }).spec; } await transform(kind, {}, name, o); } catch (x) { toast(x.message, 'error'); } } }); f.click(); };
+  const second = (kind, name) => () => { const f = h('input', { type: 'file', accept: '.xlsx,.json,.csv,.tsv,.txt', onChange: async (e) => {
+    try { const F = await readFile(e.target.files[0]); let o; if (/^\s*\{/.test(F[0].text || '')) o = readJSON(JSON.parse(F[0].text)); else { const { links, nodes } = pickTables(F.map((f) => (f.tab ? f : { ...f, tab: splitTable(f.text) }))), tab = links.tab; o = tableToSpec(tab, guessRoles(tab), { nodeTab: nodes?.tab, nodeRoles: nodes && guessRoles(nodes.tab, 'nodes'), bipartite: S.bipartite, directed: S.directed, discrete: S.discrete }).spec; } await transform(kind, {}, name, o); } catch (x) { toast(message(x.message), 'error'); } } }); f.click(); };
   const row = rowButton;
   return [
     group(L('Seçim', 'Selection'), [

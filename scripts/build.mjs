@@ -2,7 +2,7 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 const at = (p) => new URL(`../${p}`, import.meta.url).pathname;
-const bundle = async (entry) => (await build({ entryPoints: [at(entry)], bundle: true, minify: true, write: false, format: 'iife', target: 'es2022', charset: 'utf8', loader: { '.csv': 'text' }, define: { 'import.meta.url': '""' } })).outputFiles[0].text;
+const bundle = async (entry) => (await build({ entryPoints: [at(entry)], bundle: true, minify: true, write: false, format: 'iife', target: 'es2022', charset: 'utf8', loader: { '.csv': 'text', '.xlsx': 'binary' }, define: { 'import.meta.url': '""' } })).outputFiles[0].text;
 const [app, worker] = await Promise.all([bundle('src/ui/app.js'), bundle('src/ui/worker.js')]);
 const safe = (s) => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 const html = readFileSync(at('src/ui/index.html'), 'utf8')

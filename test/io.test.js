@@ -5,7 +5,7 @@ import { createStream, metrics, toSpec, reachabilityStream, strongComponents } f
 import { OPS } from '../src/core/ops.js';
 
 test('Türkçe başlıklı, tarihli, iki parçalı tablo; boş bitiş sürüyor demek', () => {
-  const t = splitTable('Ülke;Örgüt;İlk tarih;Son tarih\nA;"X;1";2001-01-01;\nB;"X;1";2003-01-01;2004-01-01\nA;Y;01.06.2002;2005-01-01\n');
+  const t = splitTable('Kişi;Proje;İlk tarih;Son tarih\nA;"X;1";2001-01-01;\nB;"X;1";2003-01-01;2004-01-01\nA;Y;01.06.2002;2005-01-01\n');
   assert.equal(t.delim, ';');
   const r = guessRoles(t);
   assert.deepEqual(r, { u: 0, v: 1, b: 2, e: 3 });

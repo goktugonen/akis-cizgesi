@@ -1,4 +1,4 @@
-// examples/ altındaki örnek verileri üretir. Ülke, örgüt ve okul verileri kurgusaldır.
+// examples/ altındaki örnek verileri üretir. Kişi, proje ve okul verileri kurgusaldır.
 import { writeFileSync } from 'node:fs';
 let s = 20181003; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, ri = (a, b) => a + Math.floor(r() * (b - a + 1));
 const out = (f, x) => writeFileSync(new URL(`../examples/${f}`, import.meta.url), typeof x === 'string' ? x : JSON.stringify(x, null, 1) + '\n');
@@ -8,10 +8,10 @@ out('makale-agirlikli.json', { name: 'Ağırlıklı akış', source: 'Fig. 1 üz
 out('makale-iki-parcali.json', { name: 'İki parçalı akış', source: 'Latapy, Magnien, Viard 2021, Fig. 4', T: [0, 10], bipartite: true, nodes: [...'uv'].map((id) => ({ id, side: 'top' })).concat([...'abc'].map((id) => ({ id, side: 'bottom' }))), links: [{ u: 'u', v: 'a', times: [[0, 2], [3, 9]] }, { u: 'u', v: 'b', times: [[4, 5], [8, 10]] }, { u: 'u', v: 'c', times: [[1, 5]] }, { u: 'v', v: 'b', times: [[2, 7]] }, { u: 'v', v: 'c', times: [[0, 8]] }] });
 out('makale-yonlu.json', { name: 'Yönlü akış', source: 'Latapy, Magnien, Viard 2021, Fig. 5', T: [0, 10], directed: true, nodes: N1, links: [{ u: 'a', v: 'b', times: [[1, 3]] }, { u: 'b', v: 'a', times: [[2.5, 3.5]] }, { u: 'c', v: 'a', times: [[4.5, 7.5]] }, { u: 'b', v: 'c', times: [[6, 9]] }, { u: 'd', v: 'b', times: [[2, 3]] }] });
 const day = (y) => new Date(Date.UTC(y, ri(0, 11), ri(1, 28))).toISOString().slice(0, 10);
-let csv = 'ulke,orgut,ilk_tarih,son_tarih\n';
-const C = ['Aldoria', 'Berenya', 'Cassar', 'Dravia', 'Elmark', 'Fenland', 'Galvia', 'Hestia', 'Istran', 'Jorvik'];
-for (let o = 1; o <= 14; o++) { const y0 = ri(1996, 2014), pop = 0.25 + 0.6 * r(); for (const c of C) if (r() < pop) { const b = Math.min(2020, y0 + ri(0, 6)); csv += `${c},Örgüt ${String(o).padStart(2, '0')},${day(b)},${r() < 0.3 ? day(Math.min(2024, b + ri(2, 9))) : ''}\n`; } }
-out('kurgusal-ulke-orgut.csv', csv);
+let csv = 'kisi,proje,baslangic,bitis\n';
+const C = ['Aylin', 'Bora', 'Ceren', 'Doruk', 'Emre', 'Ferit', 'Gizem', 'Halil', 'İpek', 'Jale'];
+for (let o = 1; o <= 14; o++) { const y0 = ri(1996, 2014), pop = 0.25 + 0.6 * r(); for (const c of C) if (r() < pop) { const b = Math.min(2020, y0 + ri(0, 6)); csv += `${c},Proje ${String(o).padStart(2, '0')},${day(b)},${r() < 0.3 ? day(Math.min(2024, b + ri(2, 9))) : ''}\n`; } }
+out('kurgusal-kisi-proje.csv', csv);
 let k = 'source,target,start,end\n';
 const names = ['Ada', 'Baran', 'Cem', 'Deniz', 'Ece', 'Fırat', 'Gül', 'Hakan', 'Irmak', 'Kaan', 'Lale', 'Mert', 'Nil', 'Onur', 'Pelin', 'Rüya', 'Selin', 'Tuna', 'Umut', 'Zeynep'];
 const rows = [];

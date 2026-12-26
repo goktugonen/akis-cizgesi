@@ -1,4 +1,4 @@
-import ulke from '../../examples/kurgusal-ulke-orgut.csv';
+import projeler from '../../examples/kurgusal-kisi-proje.csv';
 import okul from '../../examples/kurgusal-okul-temasi.csv';
 import gruplar from '../../examples/kurgusal-okul-gruplari.csv';
 import sekil1 from '../../examples/makale-sekil-1.json';
@@ -8,9 +8,12 @@ import yonlu from '../../examples/makale-yonlu.json';
 
 export const EXAMPLES = [
   { name: ['Makaledeki ilk örnek', 'First example of the paper'], note: ['Latapy, Viard, Magnien 2018, Şekil 1', 'Latapy, Viard, Magnien 2018, Fig. 1'], json: sekil1 },
-  { name: ['Ülkeler ve örgütler (kurgusal)', 'Countries and organisations (fictional)'], note: ['Tarihli, iki parçalı liste', 'Dated, bipartite list'], csv: ulke, opts: { bipartite: true } },
+  { name: ['Kişiler ve projeler (kurgusal)', 'People and projects (fictional)'], note: ['Tarihli, iki parçalı liste', 'Dated, bipartite list'], csv: projeler, opts: { bipartite: true } },
   { name: ['Okulda temas (kurgusal)', 'School contacts (fictional)'], note: ['İki sınıf, 20 öğrenci, 480 dakika', 'Two classes, 20 pupils, 480 minutes'], csv: okul, nodes: gruplar },
   { name: ['İki parçalı örnek', 'Bipartite example'], note: ['Latapy, Magnien, Viard 2021, Şekil 4', 'Latapy, Magnien, Viard 2021, Fig. 4'], json: ikiParcali },
   { name: ['Yönlü örnek', 'Directed example'], note: ['Latapy, Magnien, Viard 2021, Şekil 5', 'Latapy, Magnien, Viard 2021, Fig. 5'], json: yonlu },
   { name: ['Ağırlıklı örnek', 'Weighted example'], note: ['Zamanla değişen bağlantı ağırlıkları', 'Link weights that change over time'], json: agirlikli },
 ];
+
+export { default as sablonTr } from '../../sablonlar/sablon.xlsx';
+export { default as sablonEn } from '../../sablonlar/template.xlsx';

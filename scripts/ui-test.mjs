@@ -48,9 +48,9 @@ const parts = {
  async ikiParcali() {
   const p = await open();
   await tab(p, 'Veri');
-  await p.setInputFiles('input[type=file]', { name: 'liste.csv', mimeType: 'text/csv', buffer: readFileSync(new URL('../examples/kurgusal-ulke-orgut.csv', import.meta.url)) });
+  await p.setInputFiles('input[type=file]', { name: 'liste.csv', mimeType: 'text/csv', buffer: readFileSync(new URL('../examples/kurgusal-kisi-proje.csv', import.meta.url)) });
   await p.waitForSelector('.sheet'); assert.ok(await p.locator('.sheet .switch input >> nth=0').isChecked(), 'iki parçalı tanınmadı'); await snap(p, 'ice-aktar');
-  await p.click('.sheet button:has-text("Aktar")'); await p.waitForSelector('.stream canvas'); await noError(p, 'aktarma'); await tour(p, 'ulke');
+  await p.click('.sheet button:has-text("Aktar")'); await p.waitForSelector('.stream canvas'); await noError(p, 'aktarma'); await tour(p, 'kisi');
   await p.click('.row:has-text("Üst izdüşüm")'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.layers select'); await p.waitForSelector('.scrim', { state: 'detached' }); await p.waitForSelector('.stream canvas'); await noError(p, 'izdüşüm'); await tour(p, 'izdusum');
   await p.click('.row:has-text("Alt akış")'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await noError(p, 'alt akış');
   await tab(p, 'Dönüştür'); await p.click('.row:has-text("Ağırlık eşiği")'); await p.fill('.sheet input', '3'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await noError(p, 'eşik');
@@ -62,6 +62,11 @@ const parts = {
   await tab(p, 'Dönüştür'); await p.click('.row:has-text("Çizgi akışı")'); await p.waitForSelector('.layers select'); await noError(p, 'çizgi');
   await tab(p, 'Dönüştür'); await p.click('.row:has-text("Δ çözümlemesi")'); await p.click('.sheet button:has-text("Uygula")'); await p.waitForSelector('.scrim', { state: 'detached' }); await noError(p, 'delta');
 
+  // Excel şablonu: indir, geri yükle; sayfalar adlarından tanınmalı
+  await tab(p, 'Veri'); const [down] = await Promise.all([p.waitForEvent('download'), p.click('.row:has-text("Excel şablonunu indir")')]);
+  await p.setInputFiles('input[type=file]', { name: 'sablon.xlsx', mimeType: 'application/octet-stream', buffer: readFileSync(await down.path()) });
+  await p.waitForSelector('.sheet:has-text("düğüm tablosu: Düğümler")'); await snap(p, 'excel'); await p.click('.sheet button:has-text("Aktar")'); await p.waitForSelector('.scrim', { state: 'detached' }); await p.waitForSelector('.stream canvas'); await noError(p, 'excel');
+
   // Bozuk dosya anlaşılır hata vermeli
   await tab(p, 'Veri'); await p.setInputFiles('input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
   await p.waitForSelector('.toast.error:has-text("links")');
@@ -69,11 +74,12 @@ const parts = {
   // Oynatma ve İngilizce, koyu görünüm
   await example(p, 'Okulda temas'); await p.click('button[title="Oynat"]'); await p.waitForTimeout(500); const a = await p.inputValue('input[type=range]'); await p.waitForTimeout(400); assert.notEqual(a, await p.inputValue('input[type=range]')); await p.click('button[title="Duraklat"]');
   await p.click('button[title*="koyu"]'); await snap(p, 'koyu'); await p.click('button:has-text("English")'); await p.waitForSelector('h1:has-text("Stream")'); await snap(p, 'ingilizce');
+  await tab(p, 'Data'); await p.setInputFiles('input[type=file]', { name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('source,target,start,end\na,b,5,2\n') }); await p.click('.sheet button:has-text("Import")'); await p.waitForSelector('.sheet .error:has-text("end is before start")');
 
  },
  async telefon() {
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-  await snap(m, 'tel-acilis'); await example(m, 'Ülkeler'); await tour(m, 'tel');
+  await snap(m, 'tel-acilis'); await example(m, 'Kişiler'); await tour(m, 'tel');
  },
 };
 try {

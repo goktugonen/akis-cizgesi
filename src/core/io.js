@@ -1,8 +1,8 @@
-// Tablo (CSV/TSV/boşluk ayraçlı) ve JSON okuma-yazma.
+// Tablo (CSV/TSV/boşluk ayraçlı, Excel) ve JSON okuma-yazma.
 
 const ALIAS = {
-  u: ['u', 'source', 'kaynak', 'from', 'src', 'node1', 'dugum1', 'top', 'ust', 'ulke', 'country', 'iso3', 'ulke_kodu', 'country_code', 'sender', 'gonderen', 'i'],
-  v: ['v', 'target', 'hedef', 'to', 'dst', 'node2', 'dugum2', 'bottom', 'alt', 'orgut', 'organization', 'organisation', 'org', 'orgut_kodu', 'org_code', 'group_code', 'receiver', 'alan', 'j'],
+  u: ['u', 'source', 'kaynak', 'from', 'src', 'node1', 'dugum1', 'top', 'ust', 'kisi', 'person', 'sender', 'gonderen', 'i'],
+  v: ['v', 'target', 'hedef', 'to', 'dst', 'node2', 'dugum2', 'bottom', 'alt', 'receiver', 'alan', 'j'],
   id: ['id', 'node', 'dugum', 'name', 'ad'],
   b: ['b', 'start', 'begin', 'baslangic', 'bas', 'ilk', 'ilk_tarih', 'first', 'first_date', 'start_date', 'baslangic_tarihi', 'giris', 'since'],
   e: ['e', 'end', 'stop', 'bitis', 'son', 'son_tarih', 'last', 'last_date', 'end_date', 'bitis_tarihi', 'cikis', 'until'],
@@ -35,6 +35,10 @@ export function splitTable(text) {
     }
     row.push(cell.trim()); rows.push(row);
   }
+  return toTable(rows, delim);
+}
+/** Satır dizisi → tablo; ilk satırın başlık olup olmadığını anlar. */
+export function toTable(rows, delim = null) {
   const known = new Set(Object.values(ALIAS).flat());
   const hits = rows[0].filter((c) => known.has(norm(c))).length;
   // İlk satırda hiç zaman yokken sonrakilerde varsa o satır başlıktır.

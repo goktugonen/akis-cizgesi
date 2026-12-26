@@ -1,21 +1,37 @@
+<div align="center">
+
+<a href="README.md"><img src="docs/gorseller/tr.svg" height="20" alt="Türkiye bayrağı"> <b>Türkçe</b></a>
+&nbsp;&nbsp;|&nbsp;&nbsp;
+<a href="README.en.md"><img src="docs/gorseller/en.svg" height="20" alt="Birleşik Krallık bayrağı"> English</a>
+
 # Akış Çizgesi Analizi
 
-[![Denetim](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml/badge.svg)](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml) [![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-blue.svg)](LICENSE)
+**Zaman içinde değişen ağları, zamanı dilimlere bölmeden çözümleyen tarayıcı aracı**
 
-Zaman içinde değişen ilişkileri **akış çizgesi** (stream graph) olarak çözümleyen, tarayıcıda çalışan araç. [English below.](#english)
+[![Denetim](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml/badge.svg)](https://github.com/goktugonen/akis-cizgesi/actions/workflows/denetim.yml)
+[![Sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.1.0-0066d6)](CHANGELOG.md)
+[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-0066d6)](LICENSE)
 
-![İki parçalı bir akıştan izdüşürülmüş akış](docs/gorseller/izdusum.png)
+[Hızlı başlangıç](#hızlı-başlangıç) · [Özellikler](#özellikler) · [İki parçalı ağlar](#iki-parçalı-ağdan-tek-modlu-ağa) · [Doğrulama](#doğrulama-ve-sınırlar) · [Belgeler](#belgeler) · [Kaynak gösterme](#kaynak-gösterme)
 
-Boylamsal ağ verisi genellikle ya tek bir durağan ağa sıkıştırılır ya da zaman dilimlerine bölünür. İlki sırayı ve süreyi siler, ikincisinin sonucu dilim boyuna bağlıdır. Akış çizgesinde zaman, ağın bir boyutudur: yoğunluk, derece, klik ya da yol doğrudan düğümler ve zaman üzerinde tanımlanır.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/tr-akis-koyu.png">
+  <img src="docs/gorseller/tr-akis-acik.png" width="860" alt="Akış ekranı: her satır bir düğüm, mavi çizgiler iki düğümün bağlı olduğu zaman aralıkları">
+</picture>
 
-Araç, bu yaklaşımı kuran iki makaledeki kavramları hesaplar:
+</div>
 
-1. Latapy, M., Viard, T., & Magnien, C. (2018). Stream graphs and link streams for the modeling of interactions over time. *Social Network Analysis and Mining*, *8*, 61. [doi:10.1007/s13278-018-0537-7](https://doi.org/10.1007/s13278-018-0537-7)
-2. Latapy, M., Magnien, C., & Viard, T. (2021). Weighted, bipartite, or directed stream graphs for the modeling of temporal networks. [arXiv:1906.04840](https://arxiv.org/abs/1906.04840)
+## Neden akış çizgesi
 
-## Başlamak
+Boylamsal ağ verisi genellikle iki yoldan incelenir. Bütün yıllar tek bir ağa sıkıştırılırsa ilişkilerin sırası ve süresi kaybolur. Veri zaman dilimlerine bölünürse sonuç, seçilen dilim boyuna bağlı kalır.
 
-Kurulum yok. [`index.html`](index.html) dosyasını indirip çift tıklayın, sonra CSV ya da JSON dosyanızı pencereye bırakın. İnternet gerekmez; veri bilgisayarınızdan çıkmaz.
+Akış çizgesinde (*stream graph*) zaman, ağın bir boyutudur. Yoğunluk, derece, klik ve yol gibi kavramlar doğrudan düğümler ve zaman üzerinde tanımlanır. Bu araç, yaklaşımı kuran iki makaledeki kavramları hesaplar: [Latapy, Viard ve Magnien (2018)](https://doi.org/10.1007/s13278-018-0537-7) ile ağırlıklı, iki parçalı ve yönlü akışları ekleyen [Latapy, Magnien ve Viard (2021)](https://arxiv.org/abs/1906.04840).
+
+## Hızlı başlangıç
+
+1. [`index.html`](index.html) dosyasını indirin ve çift tıklayarak tarayıcıda açın. Kurulum ve internet gerekmez.
+2. Hazır örneklerden birini seçin ya da CSV, TSV veya JSON dosyanızı pencereye bırakın.
+3. Sütun eşleşmesini ve gözlem aralığını onaylayın.
 
 ```csv
 kaynak,hedef,baslangic,bitis
@@ -23,32 +39,61 @@ Ada,Baran,2020-01-05,2020-03-01
 Baran,Cem,2020-02-10,
 ```
 
-Tarih yerine sayı kullanılabilir, boş bitiş "hâlâ sürüyor" demektir. Ayrıntı: [veri biçimi](docs/veri-bicimi.md). Denemek için araçta altı hazır örnek vardır.
+Zaman, tarih ya da sayı olabilir. Boş bitiş, bağlantının gözlem sonuna kadar sürdüğü anlamına gelir. Veri tarayıcıda işlenir ve bilgisayarınızdan çıkmaz. Ayrıntılar [veri biçimi](docs/veri-bicimi.md) belgesindedir.
 
-## Neler yapar
+## Özellikler
 
 | Ekran | İçerik |
 |---|---|
-| **Akış** | Akışın çizimi, zamanda oynatma, seçilen andaki çizge |
-| **Ölçüler** | Boyut, yoğunluk, derece, kümelenme, geçişlilik; zaman, düğüm ve bağlantı düzeyinde; ağırlıklı, iki parçalı ve yönlü karşılıkları |
+| **Akış** | Akışın çizimi, zamanda oynatma, seçilen andaki ağ |
+| **Ölçüler** | Boyut, yoğunluk, derece, kümelenme ve geçişlilik; akış, zaman, düğüm ve bağlantı düzeyinde |
 | **Yapı** | En büyük klikler, bağlı bileşenler, k-çekirdekler |
-| **Yollar** | Öncü, en kısa ve en hızlı yollar; uzaklık, gecikme, yakınlık, aradalık |
+| **Yollar** | Öncü, en kısa ve en hızlı yollar; uzaklık, gecikme, yakınlık ve aradalık |
 | **Kümeler** | Zamana bağlı kümeler, küme içi ve kümeler arası yoğunluk |
 | **Dönüştür** | Alt akış, izdüşüm, çizgi akışı, bölüm akışı, Δ çözümlemesi, birleşim, kesişim |
 
-Dönüşümün sonucu yeni bir akıştır; bütün ölçüler onun üzerinde de çalışır. Örneğin ülke ve örgütlerden oluşan iki parçalı bir akış ülkeler arası akışa izdüşürülüp o ağın metrikleri okunabilir. Bağlantı ağırlığı ortak komşu sayısı ya da Jaccard katsayısı olabilir. Tablolar CSV, çizimler SVG, akış JSON olarak indirilir.
+- **Ağırlıklı, iki parçalı ve yönlü** akışların kendi ölçüleri vardır.
+- **Her dönüşüm yeni bir akış verir**; bütün ölçüler onun üzerinde de çalışır.
+- **Dışa aktarma:** tablolar CSV, çizimler SVG, akış JSON olarak iner.
+- **Arayüz** Türkçe ve İngilizcedir; açık ve koyu görünümü vardır, telefonda da çalışır.
 
-| Zaman içinde ölçüler | Telefonda |
+<table>
+  <tr>
+    <td width="72%"><img src="docs/gorseller/tr-yollar.png" alt="Yollar ekranı: iki düğüm arasındaki öncü yol akışın üzerinde çizili"></td>
+    <td width="28%" rowspan="2"><img src="docs/gorseller/tr-telefon.png" alt="Aracın telefondaki görünümü"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/gorseller/tr-zaman.png" alt="İzdüşürülmüş ağda bağlantı sayısı, derece, yoğunluk ve kümelenmenin zaman içindeki değişimi"></td>
+  </tr>
+</table>
+
+<sub>Görüntülerdeki kişi, ülke ve örgütler kurgusaldır.</sub>
+
+## İki parçalı ağdan tek modlu ağa
+
+Ülkeler ve örgütler ya da yazarlar ve makaleler gibi iki tür düğümden oluşan bir akış, **Dönüştür › Üst izdüşüm** ile tek türden düğümlerin akışına çevrilir. Sonuçta iki düğüm, ortak komşuları olduğu sürece bağlıdır ve bu bağ zamanla değişir. Bağlantı ağırlığı üç biçimde seçilir:
+
+| Ağırlık | Anlamı |
 |---|---|
-| ![Zaman içinde yoğunluk, derece ve kümelenme](docs/gorseller/zaman.png) | ![Telefon görünümü](docs/gorseller/telefon.png) |
+| Ağırlıksız | O anda en az bir ortak komşu var |
+| Ortak komşu sayısı | O andaki ortak komşu sayısı |
+| Jaccard katsayısı | Ortak komşuların, iki düğümün o andaki bütün komşularına oranı |
 
-## Sonuçlara ne kadar güvenilir
+Jaccard, çok komşulu düğümlerin herkese yakın görünmesini azaltır.
 
-Ölçüler zaman örneklenmeden, tam hesaplanır. Makalelerdeki sayısal örnekler sınamalarda yeniden üretilir ve çekirdek, rastgele akışlarda tanımlardan ayrı yazılmış ikinci bir hesapla karşılaştırılır. Makaledeki iki sayının tanımla uyuşmadığı ve tanımın yoruma açık kaldığı yerler, henüz olmayan özelliklerle birlikte [tanımlar ve yorum kararları](docs/tanimlar.md) belgesindedir.
+## Doğrulama ve sınırlar
 
-Aradalık hesabı büyük akışlarda yavaştır; diğer ölçüler binlerce bağlantıda bir saniyenin altında çalışır.
+Hesaplarda zaman örneklenmez; ölçüler, hiçbir şeyin değişmediği aralıklar üzerinde tam olarak toplanır. Sınamalar makalelerdeki sayısal örnekleri yeniden üretir ve çekirdeği, rastgele akışlarda tanımlardan ayrı yazılmış ikinci bir hesapla karşılaştırır. Arayüz, her değişiklikte gerçek bir tarayıcıda denenir.
+
+Bilinen sınırlar:
+
+- Düğüm ağırlıkları ile en kısa ve en hızlı yol ağaçları henüz yoktur.
+- Aradalık büyük akışlarda yavaştır: 25 düğüm ve 200 bağlantıda yaklaşık 13 saniye sürer.
+- Makalelerdeki iki sayı kendi tanımlarıyla tam uyuşmaz. Bunlar ve yoruma açık yerlerde verilen kararlar [tanımlar](docs/tanimlar.md) belgesindedir.
 
 ## Kod olarak kullanmak
+
+Hesap çekirdeği bağımlılığı olmayan bir JavaScript modülüdür; tarayıcıda ve Node.js 20 ve üzerinde çalışır.
 
 ```js
 import { createStream, metrics, projection } from './src/core/index.js';
@@ -58,30 +103,48 @@ const S = createStream({
   nodes: [{ id: 'A', side: 'top' }, { id: 'B', side: 'top' }, { id: 'x', side: 'bottom' }],
   links: [{ u: 'A', v: 'x', times: [[1, 6]] }, { u: 'B', v: 'x', times: [[4, 9]] }],
 });
+
 metrics(projection(S, 'top')).density; // 0.2
 ```
 
-Çekirdeğin bağımlılığı yoktur, tarayıcıda ve Node 20+ üzerinde çalışır. İşlev listesi: [docs/api.md](docs/api.md). Geliştirme adımları: [CONTRIBUTING.md](CONTRIBUTING.md).
+Geliştirmek için:
+
+```bash
+git clone https://github.com/goktugonen/akis-cizgesi.git
+cd akis-cizgesi
+npm ci
+npm test
+npm run build
+```
+
+## Belgeler
+
+| Belge | İçerik |
+|---|---|
+| [Veri biçimi](docs/veri-bicimi.md) | CSV ve JSON yapısı, düğüm tablosu, zaman türleri |
+| [Tanımlar ve yorum kararları](docs/tanimlar.md) | Hesaplanan kavramlar, makalelerden ayrılan yerler |
+| [İşlev listesi](docs/api.md) | Hesap çekirdeğinin arabirimi |
+| [Katkı](CONTRIBUTING.md) | Geliştirme adımları ve kurallar |
+| [Değişiklik günlüğü](CHANGELOG.md) | Sürümler |
+
+## Kaynak gösterme
+
+Aracı kullanırsanız lütfen aracı ([CITATION.cff](CITATION.cff)) ve dayandığı makaleleri kaynak gösterin:
+
+> Latapy, M., Viard, T., & Magnien, C. (2018). Stream graphs and link streams for the modeling of interactions over time. *Social Network Analysis and Mining*, *8*, 61. https://doi.org/10.1007/s13278-018-0537-7
+
+> Latapy, M., Magnien, C., & Viard, T. (2021). Weighted, bipartite, or directed stream graphs for the modeling of temporal networks. arXiv. https://arxiv.org/abs/1906.04840
+
+Bu proje bağımsızdır; makalelerin yazarlarıyla ya da ekipleriyle bir bağı yoktur.
 
 ## Benzer yazılımlar
 
-- [Complex Networks ekibinin programları](https://www.complexnetworks.fr/programs/) (kavramı geliştiren ekip)
-- [ysig/stream_graph](https://github.com/ysig/stream_graph) (Python)
-- [StraphX/Straph](https://github.com/StraphX/Straph) (Python)
-- [StreamGraphs.jl](https://github.com/juliastreamgraphs/StreamGraphs.jl) (Julia)
+- [Complex Networks ekibinin programları](https://www.complexnetworks.fr/programs/): kavramı geliştiren ekip
+- [stream_graph](https://github.com/ysig/stream_graph) ve [Straph](https://github.com/StraphX/Straph): Python
+- [StreamGraphs.jl](https://github.com/juliastreamgraphs/StreamGraphs.jl): Julia
 
-[GraphStream](https://github.com/graphstream) (Java) adı benzese de başka bir iştir: olaylarla değişen bir çizgeyi yürütür ve çizer, ölçüleri çizgenin o anki durumunda hesaplar; yukarıdaki makalelerin ölçülerini içermez.
-
-Bu araç onlardan kod almaz. Makalelerin yazarlarıyla ya da ekipleriyle bir bağı yoktur.
-
-## English
-
-A browser tool for analysing **stream graphs** and link streams: networks in which nodes and links exist over time. It implements the concepts of the two papers listed above, including the weighted, bipartite and directed extensions.
-
-Download [`index.html`](index.html), open it, and drop a CSV with source, target, start and end columns (numbers or ISO dates; an empty end means ongoing). Nothing is uploaded. The interface switches to English from the sidebar.
-
-Measures are computed exactly, without time slicing or sampling. Tests reproduce the numerical examples in the papers and compare the core with a separately written reference on random streams. Interpretation choices, two values in the papers that differ from their definitions, and missing features are listed (in Turkish) in [docs/tanimlar.md](docs/tanimlar.md).
+[GraphStream](https://github.com/graphstream) (Java) adı benzese de başka bir iş yapar: olaylarla değişen bir ağı yürütür ve ölçüleri ağın o anki durumunda hesaplar.
 
 ## Lisans
 
-[MIT](LICENSE). Kaynak göstermek için: [CITATION.cff](CITATION.cff).
+[MIT](LICENSE)
